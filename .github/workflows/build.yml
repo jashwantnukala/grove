@@ -1,5 +1,14 @@
 name: Build Grove APK
-on: [push, workflow_dispatch]
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      signed_release:
+        description: Build a signed release after confirming the replacement key
+        required: false
+        default: false
+        type: boolean
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -21,10 +30,10 @@ jobs:
               exit 1
             }
           else
-            echo "::notice::No release signing secrets configured; building a debug APK only."
+            echo "::notice::Release signing requires a manual workflow dispatch with signed_release enabled."
           fi
       - name: Decode release signing key
-        if: env.RELEASE_SIGNING_CONFIGURED == 'true'
+        if: env.RELEASE_SIGNING_CONFIGURED == 'true' && github.event_name == 'workflow_dispatch' && github.event.inputs.signed_release == 'true'
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
@@ -42,10 +51,10 @@ jobs:
       - uses: actions/upload-artifact@v4
         with: { name: grove-debug-apk, path: app/build/outputs/apk/debug/app-debug.apk }
       - name: Build signed release APK
-        if: env.RELEASE_SIGNING_CONFIGURED == 'true'
+        if: env.RELEASE_SIGNING_CONFIGURED == 'true' && github.event_name == 'workflow_dispatch' && github.event.inputs.signed_release == 'true'
         env:
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: ./gradlew assembleRelease
       - uses: actions/upload-artifact@v4
-        if: env.RELEASE_SIGNING_CONFIGURED == 'true'
+        if: env.RELEASE_SIGNING_CONFIGURED == 'true' && github.event_name == 'workflow_dispatch' && github.event.inputs.signed_release == 'true'
         with: { name: grove-release-apk, path: app/build/outputs/apk/release/*.apk }

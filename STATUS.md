@@ -31,12 +31,12 @@
 ## Not complete / external gates
 
 - **Phone validation:** Target models/Android versions are unknown; broad Android compatibility is a goal, not a verified claim. Accessibility blocking, battery survival, Play Protect behavior, and setup steps vary by device.
-- **Build/install:** The repository is connected as `origin/main`, but the latest local changes and a remote Actions run have not yet been verified. The previously shared signing key must be replaced before any release; configure new repository secrets as described in [README.md](./README.md). A local debug build needs Android Studio/SDK Platform 35 and JDK 17.
+- **Build/install:** The repository is connected as `origin/main`; the latest workflow change still needs a remote run. A previous run showed signing secrets are configured and was cancelled before release signing. Their provenance cannot be confirmed, so replace the previously shared key before any release. CI now requires manual `signed_release` opt-in for release signing. A local debug build needs Android Studio/SDK Platform 35 and JDK 17.
 - **Usage accuracy:** Android retains detailed usage events only briefly. The app cannot recreate unavailable history; daily totals and bonus enforcement need on-device validation.
 - **No device claims:** Force stop can stop protection until Grove is reopened; background, screen-off, reboot, and blocker latency have not been confirmed.
 
 ## Next
 
 1. Use the debug APK only for initial phone testing; verify Step 1 detection and screen-off durability, then session recovery and usage figures on representative Android 10+ devices.
-2. Push the verified local changes to the connected GitHub repository and check the debug CI run.
-3. Generate a replacement persistent signing key using [README.md](./README.md), configure the new secrets in the repository, and verify a signed release workflow.
+2. Confirm the pushed debug CI run completes and provides its artifact.
+3. Generate a replacement persistent signing key using [README.md](./README.md), configure the new secrets, then manually opt into and verify a signed release workflow.
