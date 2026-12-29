@@ -97,7 +97,6 @@ object GroveNotifications {
             .setCategory(Notification.CATEGORY_PROGRESS)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
-            .setSilent(true)
             .setVisibility(Notification.VISIBILITY_PRIVATE)
 
         if (!store.paused) {
