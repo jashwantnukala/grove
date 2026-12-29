@@ -5,7 +5,7 @@
 - With a temporary Android SDK Platform 35 under `/tmp`, `./gradlew testReleaseUnitTest assembleDebug` passed: **25 unit tests passed**, and Kotlin, Compose, Java, Hilt, and Room/KSP compilation succeeded.
 - The build produced [app-debug.apk](./app/build/outputs/apk/debug/app-debug.apk). It uses the default debug signing key and is only suitable for testing; it is not the persistent-key release build needed for reliable updates.
 - The Room v1→v2 migration SQL was smoke-tested against SQLite, but not through Room/KSP.
-- The app has not been installed or exercised on a phone. No persistent-key signed release APK has been produced.
+- The app has not been installed or exercised on a phone. No release APK signed with a confirmed replacement key has been produced.
 
 ## Implemented in source; device behavior not yet verified
 
@@ -31,7 +31,7 @@
 ## Not complete / external gates
 
 - **Phone validation:** Target models/Android versions are unknown; broad Android compatibility is a goal, not a verified claim. Accessibility blocking, battery survival, Play Protect behavior, and setup steps vary by device.
-- **Build/install:** The repository is connected as `origin/main`; the latest workflow change still needs a remote run. A previous run showed signing secrets are configured and was cancelled before release signing. Their provenance cannot be confirmed, so replace the previously shared key before any release. CI now requires manual `signed_release` opt-in for release signing. A local debug build needs Android Studio/SDK Platform 35 and JDK 17.
+- **Build/install:** The repository is connected as `origin/main`; the latest workflow change still needs a remote run. An older pre-safeguard Actions run produced a `grove-apk` artifact, but its signer cannot be verified; do not distribute it. A later run showed signing secrets are configured and was cancelled before release signing. Their provenance cannot be confirmed, so replace the previously shared key before any release. CI now requires manual `signed_release` opt-in for release signing. A local debug build needs Android Studio/SDK Platform 35 and JDK 17.
 - **Usage accuracy:** Android retains detailed usage events only briefly. The app cannot recreate unavailable history; daily totals and bonus enforcement need on-device validation.
 - **No device claims:** Force stop can stop protection until Grove is reopened; background, screen-off, reboot, and blocker latency have not been confirmed.
 
