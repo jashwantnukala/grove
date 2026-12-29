@@ -3,7 +3,7 @@
 ## Verification
 
 - With a temporary Android SDK Platform 35 under `/tmp`, `./gradlew testReleaseUnitTest assembleDebug` passed: **25 unit tests passed**, and Kotlin, Compose, Java, Hilt, and Room/KSP compilation succeeded.
-- GitHub Actions on commit `9791242` completed successfully: tests and debug APK build passed, and `grove-debug-apk` was uploaded. The launcher icon change still needs a CI build. Release signing was skipped by design.
+- GitHub Actions on commit `97f9bce` completed successfully: tests and debug APK build passed, and `grove-debug-apk` was uploaded with the updated icon. Release signing was skipped by design.
 - The build produced [app-debug.apk](./app/build/outputs/apk/debug/app-debug.apk). It uses the default debug signing key and is only suitable for testing; it is not the persistent-key release build needed for reliable updates.
 - The Room v1→v2 migration SQL was smoke-tested against SQLite, but not through Room/KSP.
 - The app has not been installed or exercised on a phone. No release APK signed with a confirmed replacement key has been produced.
@@ -39,6 +39,6 @@
 
 ## Next
 
-1. Build the icon change in CI, then use the debug APK only for initial phone testing on the Vivo V20 and OnePlus 6T.
+1. Install the latest `grove-debug-apk` for initial phone testing on the Vivo V20 and OnePlus 6T.
 2. Verify Step 1 detection and screen-off durability, then session recovery and usage figures on both phones.
 3. Generate a replacement persistent signing key using [README.md](./README.md), configure the new secrets, then manually opt into and verify a signed release workflow.
