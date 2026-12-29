@@ -4,6 +4,7 @@
 
 - With a temporary Android SDK Platform 35 under `/tmp`, `./gradlew testReleaseUnitTest assembleDebug` passed: **25 unit tests passed**, and Kotlin, Compose, Java, Hilt, and Room/KSP compilation succeeded.
 - GitHub Actions on commit `97f9bce` completed successfully: tests and debug APK build passed, and `grove-debug-apk` was uploaded with the updated icon. Release signing was skipped by design.
+- GitHub Actions run [52596590288](https://github.com/jashwantnukala/grove/actions/runs/52596590288) on commit `8fb6bfb` passed `testReleaseUnitTest assembleDebug` with the notification and navigation changes; the `grove-debug-apk` artifact was uploaded. Signed release generation was skipped.
 - The build produced [app-debug.apk](./app/build/outputs/apk/debug/app-debug.apk). It uses the default debug signing key and is only suitable for testing; it is not the persistent-key release build needed for reliable updates.
 - The Room v1→v2 migration SQL was smoke-tested against SQLite, but not through Room/KSP.
 - The app has not been installed or exercised on a phone. No release APK signed with a confirmed replacement key has been produced.
@@ -31,7 +32,7 @@
 - Fixed Compose build errors found during SDK-backed validation, including the unsupported typography constructor; the final build now compiles successfully.
 - Added session chronometer notifications, Pomodoro/session completion alerts, protection-stopped alerts, and an optional, configurable daily-goal reminder. Android 13+ notification permission is requested contextually; timer/reminder alarms are inexact and may be delayed in idle modes.
 - Changed Back behavior so one press from Today keeps the app open; a second press within two seconds exits. Other pages return to Today first.
-- Editor diagnostics report no errors in the changed Kotlin files, and the Android manifest parses. The first GitHub Actions compile flagged an unsupported notification-builder call; that call was removed, and CI is being rerun. The default local Android SDK is unavailable in this environment.
+- Editor diagnostics report no errors in the changed Kotlin files, and the Android manifest parses. After removing an unsupported notification-builder call found by CI, the latest Actions run passed. The local Gradle wrapper could not start because its cached Gradle distribution was missing a runtime JAR; the default local Android SDK is also unavailable.
 
 ## Not complete / external gates
 
