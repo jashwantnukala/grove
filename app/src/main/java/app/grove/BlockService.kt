@@ -5,14 +5,12 @@ import android.graphics.Color
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.util.Log
 import android.view.Gravity
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
 import android.view.inputmethod.InputMethodManager
-import android.widget.Button
-import android.widget.LinearLayout
 import android.widget.TextView
-import app.grove.rules.Mode
 import app.grove.rules.Bonus
 import kotlin.concurrent.thread
 
@@ -33,7 +31,13 @@ class BlockService : AccessibilityService() {
         val windows = getSystemService(WindowManager::class.java)
         windows.addView(view, WindowManager.LayoutParams(
             -1, -1, WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY, 0, -3))
-        handler.postDelayed({ runCatching { windows.removeView(view) } }, 3000)
+        handler.postDelayed({
+            try {
+                windows.removeView(view)
+            } catch (e: IllegalArgumentException) {
+                Log.w("Grove", "The blocking test overlay was already removed.", e)
+            }
+        }, 3000)
     }
 
     private fun bonus() {

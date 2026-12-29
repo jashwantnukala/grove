@@ -47,7 +47,7 @@ class MainActivity : ComponentActivity() {
                 val ledger by remember { dao.leaves() }.collectAsState(emptyList())
                 val trees by remember { dao.trees() }.collectAsState(emptyList())
                 var welcomed by remember { mutableStateOf(welcomed(this)) }
-                LaunchedEffect(Unit) { while (true) { delay(500); now++ } }
+                LaunchedEffect(Unit) { while (true) { delay(1000); now++ } }
                 BackHandler(page != "Today") { page = "Today" }
                 if (!welcomed) Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                     Welcome { setWelcomed(this); welcomed = true }
@@ -123,6 +123,10 @@ class MainActivity : ComponentActivity() {
         val mins = history.filter { it.day == today() }.sumOf { it.minutes }
         val streak = Forest.streakOf(done(history), today()) { goals.on(it) }
         val profiles = ProfileStore(this)
+        val allProfiles = profiles.all()
+        val hasBlockingTargets = remember(allProfiles, now / 60) {
+            allProfiles.any(profiles::hasTargets)
+        }
         val usage = UsageSource(this)
         LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp),
             contentPadding = PaddingValues(top = 12.dp, bottom = 96.dp)) {
@@ -131,16 +135,16 @@ class MainActivity : ComponentActivity() {
                 GCard {
                     Ring(mins / goal.toFloat(), "$mins/$goal")
                     Text("Focus minutes")
-                    Text("${streak.current}-day streak, ${streak.freezes} freezes. $earned Leaves today.", color = Amber)
+                    Text("${streak.current}-day streak, ${streak.freezes} freezes. $earned Leaves today.", color = AmberInk)
                 }
             }
             item {
                 GCard {
                     Text(if (protectedNow()) "Blocking service is connected" else "Blocking service is not connected",
                         style = MaterialTheme.typography.titleLarge)
-                    if (profiles.all().none { it.allow || it.apps.isNotEmpty() })
+                    if (!hasBlockingTargets)
                         Text("No apps are selected to block.")
-                    Text(nextBlock(profiles.all(), profiles))
+                    Text(nextBlock(allProfiles, profiles))
                     if (!protectedNow()) OutlinedButton({
                         startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
                     }) { Text("Turn on protection") }
@@ -158,13 +162,16 @@ class MainActivity : ComponentActivity() {
 
     @Composable
     private fun Start(store: SessionStore) {
-        val profiles = ProfileStore(this).all()
+        val profileStore = remember { ProfileStore(this) }
+        val profiles = profileStore.all()
         val selectedProfile = profiles.firstOrNull { it.id == chosen }
-        val hasTargets = selectedProfile?.let { it.allow || it.apps.isNotEmpty() } == true
+        val hasTargets = remember(selectedProfile, now / 60) {
+            selectedProfile?.let(profileStore::hasTargets) == true
+        }
         val protectionAvailable = protectedNow() && hasTargets
         fun go(length: Int, pomo: Boolean = false) {
             giveUpAt = 0
-            store.start(chosen, length, subject.trim(), pomo)
+            store.start(chosen, length, subject.trim(), pomo, hasTargets)
             page = "Today"
         }
         LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -203,8 +210,10 @@ class MainActivity : ComponentActivity() {
         now
         val f = store.focused()
         val phase = if (store.pomodoro) Rules.pomodoro(f) else null
-        val profile = ProfileStore(this).all().first { it.id == (store.profile ?: chosen) }
-        val protecting = protectedNow() && (profile.allow || profile.apps.isNotEmpty())
+        val profileStore = remember { ProfileStore(this) }
+        val profile = profileStore.all().first { it.id == (store.profile ?: chosen) }
+        val hasTargets = remember(profile) { profileStore.hasTargets(profile) }
+        val protecting = protectedNow() && hasTargets
         val onBreak = phase?.onBreak == true
         Column(Modifier.fillMaxSize(), Arrangement.spacedBy(16.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
             GrowingTree((phase?.focus ?: f) / 60_000f)

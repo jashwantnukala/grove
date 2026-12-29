@@ -1,6 +1,6 @@
 # Decisions
 
-- Offline-first; Friends is deferred at the user's request.
+- Offline-first.
 - Blocking uses accessibility events with a `TYPE_ACCESSIBILITY_OVERLAY` and a UsageStats/overlay fallback. Grove does not set `isAccessibilityTool`.
 - Hilt, Room, DataStore, Coroutines, and Flow are used. Profiles, finished sessions, session events, leaves, trees, app limits, and daily usage have Room persistence. Active-session state and synchronous service caches remain in SharedPreferences; goals/welcome use DataStore.
 - Room schema version is 2. Version 1→2 migration preserves profile rows while adding stable profile IDs/names and the session-event, app-limit, and daily-usage tables. Any future schema change needs a migration.
@@ -16,5 +16,7 @@
 - A used-up daily limit behaves as Firm (passes only) until the 4:00 a.m. day boundary. Detection may lag by about 15 seconds in the fallback path.
 - Streak weeks start Monday; rest days apply automatically before freezes. Species costs are 0/300/1000/2500 Leaves.
 - Limit bonuses require usage not to exceed the configured limit; there is no one-minute grace. Firm early-exit waits also apply to stopwatch and Pomodoro sessions.
-- Release signing uses one PKCS12 key, alias `grove`, held outside the repository in GitHub secrets. CI requires `KEYSTORE_BASE64` and `KEY_PASSWORD`; no signing key is included.
-- The Gradle 8.10.2 wrapper is the project build entry point. SDK-backed `testReleaseUnitTest assembleDebug` passes (22 tests); release signing and device behavior remain unverified.
+- Release signing uses one PKCS12 key, alias `grove`, held outside the repository in GitHub secrets. CI requires `KEYSTORE_BASE64` and `KEY_PASSWORD`; no signing key is included. The previously shared key must be replaced before any release.
+- Nunito is bundled with its SIL Open Font License so every build uses the same typography without depending on a CI-time download.
+- CI always tests and uploads a debug APK; signed release generation runs only when both signing secrets are configured. Partial secret configuration fails explicitly.
+- The Gradle 8.10.2 wrapper is the project build entry point. SDK-backed `testReleaseUnitTest assembleDebug` passes (25 tests); release signing and device behavior remain unverified.

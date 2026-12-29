@@ -4,6 +4,8 @@ import app.grove.rules.Rules
 import app.grove.rules.Mode
 import app.grove.rules.SessionReward
 import app.grove.rules.SessionRewards
+import app.grove.rules.ProfileRules
+import app.grove.rules.SessionVerification
 import java.time.Instant
 import java.time.ZoneOffset
 import org.junit.Assert.*
@@ -38,5 +40,32 @@ class RulesTest {
         assertEquals(SessionReward(25, true, false), SessionRewards.forSession(25, true, 0))
         assertEquals(SessionReward(5, true, false), SessionRewards.forSession(25, true, 475))
         assertEquals(SessionReward(0, true, true), SessionRewards.forSession(25, false, 0))
+    }
+    @Test fun profileRulesNeverBlockProtectedPackages() {
+        assertFalse(ProfileRules.shouldBlock(
+            isBlockable = false, selected = true, allowList = false, isPaymentApp = false
+        ))
+        assertTrue(ProfileRules.shouldBlock(
+            isBlockable = true, selected = true, allowList = false, isPaymentApp = false
+        ))
+    }
+    @Test fun allowListsKeepPaymentAppsAvailable() {
+        assertFalse(ProfileRules.shouldBlock(
+            isBlockable = true, selected = false, allowList = true, isPaymentApp = true
+        ))
+        assertFalse(ProfileRules.shouldBlock(
+            isBlockable = true, selected = true, allowList = true, isPaymentApp = false
+        ))
+        assertTrue(ProfileRules.shouldBlock(
+            isBlockable = true, selected = false, allowList = true, isPaymentApp = false
+        ))
+    }
+    @Test fun verificationRequiresConfiguredTargetsAndContinuousService() {
+        assertFalse(SessionVerification.isVerified(true, false, true, 10, 20))
+        assertFalse(SessionVerification.isVerified(true, true, true, 21, 20))
+        assertFalse(SessionVerification.isVerified(false, true, true, 10, 20))
+        assertFalse(SessionVerification.isVerified(true, true, false, 10, 20))
+        assertFalse(SessionVerification.isVerified(true, true, true, 10, -1))
+        assertTrue(SessionVerification.isVerified(true, true, true, 10, 20))
     }
 }

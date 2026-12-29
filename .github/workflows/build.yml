@@ -3,28 +3,49 @@ on: [push, workflow_dispatch]
 jobs:
   build:
     runs-on: ubuntu-latest
+    env:
+      RELEASE_SIGNING_CONFIGURED: ${{ secrets.KEYSTORE_BASE64 != '' && secrets.KEY_PASSWORD != '' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: '17' }
       - uses: gradle/actions/setup-gradle@v4
-      - name: Fetch Nunito (the app uses the system font if this fails)
-        run: |
-          mkdir -p app/src/main/assets
-          curl -fsSL -o app/src/main/assets/nunito.ttf "https://github.com/google/fonts/raw/main/ofl/nunito/Nunito%5Bwght%5D.ttf" || echo "::warning::Nunito not downloaded"
-      - name: Decode release signing key
+      - name: Check release signing configuration
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
-          test -n "$KEYSTORE_BASE64" || { echo "::error::Configure KEYSTORE_BASE64 and KEY_PASSWORD repository secrets."; exit 1; }
-          test -n "$KEY_PASSWORD" || { echo "::error::Configure KEYSTORE_BASE64 and KEY_PASSWORD repository secrets."; exit 1; }
+          if [ -n "$KEYSTORE_BASE64" ] || [ -n "$KEY_PASSWORD" ]; then
+            test -n "$KEYSTORE_BASE64" && test -n "$KEY_PASSWORD" || {
+              echo "::error::Configure both KEYSTORE_BASE64 and KEY_PASSWORD repository secrets."
+              exit 1
+            }
+          else
+            echo "::notice::No release signing secrets configured; building a debug APK only."
+          fi
+      - name: Decode release signing key
+        if: env.RELEASE_SIGNING_CONFIGURED == 'true'
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
           printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/grove.p12"
           test -s "$RUNNER_TEMP/grove.p12" || { echo "::error::The decoded signing key is empty."; exit 1; }
+          keytool -list -storetype PKCS12 -keystore "$RUNNER_TEMP/grove.p12" \
+            -storepass "$KEY_PASSWORD" -alias grove >/dev/null 2>&1 || {
+              echo "::error::The replacement PKCS12 keystore, password, or grove alias is invalid."
+              exit 1
+            }
           echo "KEYSTORE_FILE=$RUNNER_TEMP/grove.p12" >> "$GITHUB_ENV"
-      - name: Test and build
+      - name: Test and build debug APK
+        run: ./gradlew testReleaseUnitTest assembleDebug
+      - uses: actions/upload-artifact@v4
+        with: { name: grove-debug-apk, path: app/build/outputs/apk/debug/app-debug.apk }
+      - name: Build signed release APK
+        if: env.RELEASE_SIGNING_CONFIGURED == 'true'
         env:
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
-        run: ./gradlew testReleaseUnitTest assembleRelease
+        run: ./gradlew assembleRelease
       - uses: actions/upload-artifact@v4
-        with: { name: grove-apk, path: app/build/outputs/apk/release/*.apk }
+        if: env.RELEASE_SIGNING_CONFIGURED == 'true'
+        with: { name: grove-release-apk, path: app/build/outputs/apk/release/*.apk }

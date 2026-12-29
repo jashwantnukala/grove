@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -19,27 +20,44 @@ import androidx.compose.ui.text.font.Typeface
 import androidx.compose.ui.unit.dp
 import app.grove.rules.Rules
 
-val Amber = Color(0xFFF2A93B)
+private val LocalAmberInk = staticCompositionLocalOf { Color(0xFF815000) }
+val AmberInk: Color
+    @Composable get() = LocalAmberInk.current
 
 @Composable
 fun GroveTheme(content: @Composable () -> Unit) {
+    val dark = isSystemInDarkTheme()
     val assets = LocalContext.current.assets
     val font = remember {
-        runCatching {
-            FontFamily(Typeface(android.graphics.Typeface.Builder(assets, "nunito.ttf")
-                .setFontVariationSettings("'wght' 600").build()!!))
-        }.getOrDefault(FontFamily.Default)
+        FontFamily(Typeface(android.graphics.Typeface.Builder(assets, "nunito.ttf")
+            .setFontVariationSettings("'wght' 600").build()))
     }
     val t = Typography()
-    val colors = if (isSystemInDarkTheme())
+    val typography = t.copy(
+        displayLarge = t.displayLarge.copy(fontFamily = font),
+        displayMedium = t.displayMedium.copy(fontFamily = font),
+        displaySmall = t.displaySmall.copy(fontFamily = font),
+        headlineLarge = t.headlineLarge.copy(fontFamily = font),
+        headlineMedium = t.headlineMedium.copy(fontFamily = font),
+        headlineSmall = t.headlineSmall.copy(fontFamily = font),
+        titleLarge = t.titleLarge.copy(fontFamily = font),
+        titleMedium = t.titleMedium.copy(fontFamily = font),
+        titleSmall = t.titleSmall.copy(fontFamily = font),
+        bodyLarge = t.bodyLarge.copy(fontFamily = font),
+        bodyMedium = t.bodyMedium.copy(fontFamily = font),
+        bodySmall = t.bodySmall.copy(fontFamily = font),
+        labelLarge = t.labelLarge.copy(fontFamily = font),
+        labelMedium = t.labelMedium.copy(fontFamily = font),
+        labelSmall = t.labelSmall.copy(fontFamily = font)
+    )
+    val colors = if (dark)
         darkColorScheme(primary = Color(0xFF8FCFA5), background = Color(0xFF121712), surface = Color(0xFF1C231D))
     else lightColorScheme(primary = Color(0xFF2F6B45), background = Color(0xFFF7F3EC), surface = Color.White,
         secondaryContainer = Color(0xFFD9EADF), surfaceContainer = Color(0xFFFFFDF9))
-    MaterialTheme(colors, typography = t.copy(
-        displayLarge = t.displayLarge.copy(fontFamily = font), displayMedium = t.displayMedium.copy(fontFamily = font),
-        headlineLarge = t.headlineLarge.copy(fontFamily = font), titleLarge = t.titleLarge.copy(fontFamily = font),
-        bodyLarge = t.bodyLarge.copy(fontFamily = font), bodyMedium = t.bodyMedium.copy(fontFamily = font),
-        labelLarge = t.labelLarge.copy(fontFamily = font)), content = content)
+    CompositionLocalProvider(LocalAmberInk provides
+        if (dark) Color(0xFFFFCB73) else Color(0xFF815000)) {
+        MaterialTheme(colors, typography = typography, content = content)
+    }
 }
 
 @Composable

@@ -14,6 +14,9 @@ import android.view.inputmethod.InputMethodManager
 object Apps {
     private var cached = emptyList<Pair<String, String>>()
     private var at = 0L
+    private var cachedPayments = emptySet<String>()
+    private var paymentsAt = 0L
+    private var paymentsLoaded = false
 
     /** Launchable apps that may be blocked, as package to name. */
     @Synchronized fun blockable(c: Context): List<Pair<String, String>> {
@@ -24,6 +27,7 @@ object Apps {
             c.getSystemService(TelecomManager::class.java).defaultDialerPackage,
             handler(Intent(Settings.ACTION_SETTINGS)),
             handler(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME))) +
+            pm.queryIntentActivities(Intent(Intent.ACTION_DIAL), 0).map { it.activityInfo.packageName } +
             c.getSystemService(InputMethodManager::class.java).enabledInputMethodList.map { it.packageName } +
             c.getSystemService(AccessibilityManager::class.java).installedAccessibilityServiceList
                 .filter { Build.VERSION.SDK_INT < 31 || it.isAccessibilityTool }
@@ -36,9 +40,15 @@ object Apps {
     }
 
     /** UPI apps stay open in allowlist profiles. */
-    fun payments(c: Context): Set<String> = c.packageManager
-        .queryIntentActivities(Intent(Intent.ACTION_VIEW, Uri.parse("upi://pay")), 0)
-        .map { it.activityInfo.packageName }.toSet()
+    @Synchronized fun payments(c: Context): Set<String> {
+        if (paymentsLoaded && SystemClock.elapsedRealtime() - paymentsAt < 60_000) return cachedPayments
+        cachedPayments = c.packageManager
+            .queryIntentActivities(Intent(Intent.ACTION_VIEW, Uri.parse("upi://pay")), 0)
+            .map { it.activityInfo.packageName }.toSet()
+        paymentsAt = SystemClock.elapsedRealtime()
+        paymentsLoaded = true
+        return cachedPayments
+    }
 
     /** Android 16+ only; read by name because this build targets an older SDK. */
     fun advancedProtection(c: Context): Boolean? {

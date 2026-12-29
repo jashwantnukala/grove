@@ -8,6 +8,7 @@ import androidx.room.*
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import app.grove.rules.Rules
+import app.grove.rules.SessionVerification
 import app.grove.rules.SessionRewards
 import app.grove.rules.Species
 import java.time.ZoneId
@@ -154,6 +155,7 @@ abstract class Db : RoomDatabase() {
 class SessionStore(private val c: Context) {
     private val p = c.getSharedPreferences("active", Context.MODE_PRIVATE)
     private fun boot() = Settings.Global.getInt(c.contentResolver, Settings.Global.BOOT_COUNT, 0)
+    private val checkpointIntervalMs = 10_000L
 
     val active get() = p.contains("start")
     val finishing get() = p.getBoolean("finishing", false)
@@ -161,14 +163,22 @@ class SessionStore(private val c: Context) {
     val profile: String? get() = p.getString("profile", null)
     val planned get() = p.getLong("planned", 0)
 
-    @Synchronized fun start(profile: String, minutes: Int, subject: String, pomo: Boolean = false) {
+    @Synchronized fun start(
+        profile: String,
+        minutes: Int,
+        subject: String,
+        pomo: Boolean = false,
+        hasBlockingTargets: Boolean = false
+    ) {
         check(!active) { "A focus session is already active." }
         val now = SystemClock.elapsedRealtime()
         p.edit().clear()
             .putBoolean("pomo", pomo)
+            .putBoolean("hasBlockingTargets", hasBlockingTargets)
             .putString("sessionKey", UUID.randomUUID().toString())
             .putString("profile", profile).putString("subject", subject).putLong("planned", minutes * 60_000L)
-            .putLong("start", now).putLong("began", now).putInt("boot", boot())
+            .putLong("start", now).putLong("began", now).putLong("saved", 0).putLong("savedAt", now)
+            .putInt("boot", boot())
             .putLong("day", Rules.day(System.currentTimeMillis(), ZoneId.systemDefault())).apply()
     }
 
@@ -187,7 +197,10 @@ class SessionStore(private val c: Context) {
 
     fun pause() {
         val f = focused()
-        if (pauseLeft > 0) p.edit().putLong("before", f).putLong("pauseAt", SystemClock.elapsedRealtime()).apply()
+        if (pauseLeft > 0) {
+            val now = SystemClock.elapsedRealtime()
+            p.edit().putLong("before", f).putLong("saved", f).putLong("savedAt", now).putLong("pauseAt", now).apply()
+        }
     }
 
     fun resume() {
@@ -197,7 +210,8 @@ class SessionStore(private val c: Context) {
         val used = p.getLong("pauseUsed", 0)
         val pause = (now - at).coerceAtMost(Rules.PAUSE_ALLOWANCE - used)
         // Time beyond the allowance counts as running again.
-        p.edit().putLong("start", at + pause).putLong("pauseUsed", used + pause).remove("pauseAt").apply()
+        p.edit().putLong("start", at + pause).putLong("saved", p.getLong("before", 0))
+            .putLong("savedAt", now).putLong("pauseUsed", used + pause).remove("pauseAt").apply()
     }
 
     fun blocking() = running() && !(pomodoro && Rules.pomodoro(focused()).onBreak)
@@ -207,10 +221,12 @@ class SessionStore(private val c: Context) {
         val now = SystemClock.elapsedRealtime()
         // After a reboot, resume from the last saved total. The gap is never counted.
         if (p.getInt("boot", -1) != boot()) p.edit().putLong("before", p.getLong("saved", 0))
-            .putLong("start", now).putInt("boot", boot()).remove("pauseAt").putLong("began", -1).apply()
+            .putLong("start", now).putInt("boot", boot()).remove("pauseAt").putLong("began", -1)
+            .putLong("savedAt", 0).apply()
         if (paused) { if (pauseLeft > 0) return p.getLong("before", 0) else resume() }
         val f = Rules.focused(p.getLong("before", 0), p.getLong("start", now), now, planned)
-        p.edit().putLong("saved", f).apply()
+        if (now - p.getLong("savedAt", 0) >= checkpointIntervalMs || (planned > 0 && f >= planned))
+            p.edit().putLong("saved", f).putLong("savedAt", now).apply()
         return f
     }
 
@@ -227,8 +243,13 @@ class SessionStore(private val c: Context) {
         val f = focused()
         val s = Session(day = p.getLong("day", 0), subject = p.getString("subject", "")!!,
             minutes = ((if (pomodoro) Rules.pomodoro(f).focus else f) / 60_000).toInt(), completed = planned == 0L || f >= planned,
-            verified = protectedNow() && p.getInt("boot", -1) == boot() &&
-                BlockService.connectedAt <= p.getLong("began", 0))
+            verified = SessionVerification.isVerified(
+                protectionActive = protectedNow(),
+                hasBlockingTargets = p.getBoolean("hasBlockingTargets", false),
+                sameBoot = p.getInt("boot", -1) == boot(),
+                serviceConnectedAt = BlockService.connectedAt,
+                sessionStartedAt = p.getLong("began", -1)
+            ))
         val key = p.getString("sessionKey", null) ?: UUID.randomUUID().toString()
         val saved = p.edit()
             .putBoolean("finishing", true)

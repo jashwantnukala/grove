@@ -42,6 +42,13 @@ fun YouScreen() {
             OutlinedButton({ open(Settings.ACTION_ACCESSIBILITY_SETTINGS) }) { Text("Accessibility settings") }
             Text(if (UsageSource(c).allowed()) "Usage access: on" else "Usage access: off")
             OutlinedButton({ open(Settings.ACTION_USAGE_ACCESS_SETTINGS) }) { Text("Usage access settings") }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                Text("If Android restricts accessibility after a sideload, open Grove's App info menu and allow restricted settings, then try again.")
+                OutlinedButton({
+                    c.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                        Uri.parse("package:${c.packageName}")))
+                }) { Text("Open Grove app info") }
+            }
         }
         GCard {
             Text("Backup blocking", style = MaterialTheme.typography.titleLarge)

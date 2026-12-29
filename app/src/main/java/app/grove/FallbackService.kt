@@ -13,6 +13,7 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.SystemClock
+import android.provider.Settings
 import android.view.WindowManager
 
 fun protectedNow() = BlockService.connected || FallbackService.running
@@ -33,7 +34,8 @@ class FallbackService : Service() {
 
     private val tick = object : Runnable {
         override fun run() {
-            if (BlockService.connected || !UsageSource(this@FallbackService).allowed()) return stopSelf()
+            if (BlockService.connected || !UsageSource(this@FallbackService).allowed() ||
+                !Settings.canDrawOverlays(this@FallbackService)) return stopSelf()
             val now = System.currentTimeMillis()
             val events = getSystemService(UsageStatsManager::class.java).queryEvents(from, now)
             val e = UsageEvents.Event()
@@ -56,7 +58,7 @@ class FallbackService : Service() {
         if (!running) {
             running = true
             BlockService.connectedAt = SystemClock.elapsedRealtime()
-            from = System.currentTimeMillis() - 60_000
+            from = System.currentTimeMillis() - 24 * 60 * 60 * 1000L
             tick.run()
         }
         return START_STICKY

@@ -2,22 +2,18 @@ package app.grove
 
 import android.content.Context
 import android.graphics.Color
-import android.os.Handler
-import android.os.Looper
 import android.os.SystemClock
+import android.util.Log
 import android.view.Gravity
 import android.view.WindowManager
-import android.view.accessibility.AccessibilityEvent
-import android.view.inputmethod.InputMethodManager
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
 import app.grove.rules.Mode
-import app.grove.rules.Bonus
-import kotlin.concurrent.thread
 
 /** The block screen, shared by both detection methods. */
 class BlockOverlay(private val c: Context, private val type: Int, private val goHome: () -> Unit) {
+    private fun dp(value: Int) = (value * c.resources.displayMetrics.density).toInt()
     private val store = ProfileStore(c)
     private var front = ""
     private var screen: LinearLayout? = null
@@ -42,10 +38,13 @@ class BlockOverlay(private val c: Context, private val type: Int, private val go
 
     private fun LinearLayout.button(t: String, wait: Int = 0, act: () -> Unit) {
         val b = Button(context).apply {
-            text = t; isAllCaps = false; textSize = 16f; minHeight = 144
+            text = t; isAllCaps = false; textSize = 16f; minHeight = dp(48)
             setTextColor(Color.rgb(0x2F, 0x6B, 0x45))
-            background = android.graphics.drawable.GradientDrawable().apply { setColor(Color.WHITE); cornerRadius = 60f }
-            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = 24 }
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(Color.WHITE)
+                cornerRadius = dp(20).toFloat()
+            }
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) }
             setOnClickListener { act() }
         }
         if (wait > 0) waits.add(Triple(b, t, wait))
@@ -57,7 +56,7 @@ class BlockOverlay(private val c: Context, private val type: Int, private val go
         val view = LinearLayout(c).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            setPadding(64, 64, 64, 64)
+            setPadding(dp(24), dp(24), dp(24), dp(24))
             setBackgroundColor(Color.rgb(0x2F, 0x6B, 0x45))
         }
         val until = v.profiles.filter { store.scheduleActive(it) || it.name == "Daily limit" }
@@ -98,7 +97,13 @@ class BlockOverlay(private val c: Context, private val type: Int, private val go
     }
 
     fun hide() {
-        screen?.let { c.getSystemService(WindowManager::class.java).removeView(it) }
+        screen?.let {
+            try {
+                c.getSystemService(WindowManager::class.java).removeView(it)
+            } catch (e: IllegalArgumentException) {
+                Log.w("Grove", "The block screen was already removed.", e)
+            }
+        }
         screen = null
         shown = ""
         waits.clear()

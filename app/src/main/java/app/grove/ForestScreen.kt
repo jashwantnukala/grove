@@ -23,7 +23,7 @@ fun ForestScreen(all: List<Done>, today: Long, leaves: Int, trees: List<Grown>) 
     LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
             Text("Forest", style = MaterialTheme.typography.headlineLarge)
-            Text("$leaves Leaves", color = Color(0xFFF2A93B))
+            Text("$leaves Leaves", color = AmberInk)
             Species.entries.firstOrNull { it.cost > leaves }
                 ?.let { Text("${it.name} trees unlock at ${it.cost} Leaves") }
             // Scenery: sun at 500 Leaves, pond at 1500.
@@ -56,7 +56,7 @@ fun ForestScreen(all: List<Done>, today: Long, leaves: Int, trees: List<Grown>) 
                 achieved.forEach { (name, done) ->
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         Text(name)
-                        Text(if (done) "Done" else "Not yet", color = if (done) Amber else Color.Gray)
+                        Text(if (done) "Done" else "Not yet", color = if (done) AmberInk else Color.Gray)
                     }
                 }
             }

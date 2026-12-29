@@ -1,23 +1,31 @@
 package app.grove
 
 import android.content.Context
+import android.database.SQLException
 import android.os.SystemClock
 import android.provider.Settings
+import android.util.Log
 import app.grove.rules.Mode
+import app.grove.rules.ProfileRules
 import app.grove.rules.Rules
 import app.grove.rules.Windows
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
-import java.util.concurrent.Executors
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 
 data class Profile(val name: String, val apps: Set<String>, val mode: Mode,
     val scheduled: Boolean, val start: Int, val end: Int,
     val allow: Boolean = false, val days: Int = 127, val id: String = name)
 
 data class Verdict(val mode: Mode, val profiles: List<Profile>, val session: Boolean)
+
+class ProfileSaveException(cause: Exception) : Exception("Could not save the blocking profile.", cause)
 
 fun hhmm(m: Int) = "%02d:%02d".format(m / 60, m % 60)
 fun minuteNow() = LocalTime.now().let { it.hour * 60 + it.minute }
@@ -40,26 +48,48 @@ class ProfileStore(private val c: Context) {
         }.also { cache = it }
     }
 
-    fun save(x: Profile) {
-        val profile = x.copy(name = x.name.trim())
-        require(profile.name.isNotEmpty() && profile.name.length <= 32) { "Profile names must be 1 to 32 characters." }
-        synchronized(Companion) {
-            val profiles = all()
-            require(profiles.any { it.id == profile.id }) { "Unknown profile." }
-            require(profiles.none {
-                it.id != profile.id && it.name.equals(profile.name, ignoreCase = true)
-            }) { "Profile names must be unique." }
-            cache = profiles.map { if (it.id == profile.id) profile else it }
+    suspend fun save(x: Profile) = withContext(NonCancellable) {
+        saveMutex.withLock {
+            val profile = x.copy(name = x.name.trim())
+            require(profile.name.isNotEmpty() && profile.name.length <= 32) { "Profile names must be 1 to 32 characters." }
+            val profiles = try {
+                withContext(Dispatchers.IO) {
+                    val current = all()
+                    require(current.any { it.id == profile.id }) { "Unknown profile." }
+                    require(current.none {
+                        it.id != profile.id && it.name.equals(profile.name, ignoreCase = true)
+                    }) { "Profile names must be unique." }
+                    Db.get(c).profiles().put(ProfileRow(profile.id, profile.name, profile.apps.joinToString(","),
+                        profile.mode.name, profile.scheduled, profile.start, profile.end, profile.allow, profile.days))
+                    current
+                }
+            } catch (e: SQLException) {
+                throw saveFailure(e)
+            } catch (e: IllegalStateException) {
+                throw saveFailure(e)
+            }
+            synchronized(Companion) {
+                cache = (cache ?: profiles).map { if (it.id == profile.id) profile else it }
+            }
         }
-        val dao = Db.get(c).profiles()
-        writer.execute { dao.put(ProfileRow(profile.id, profile.name, profile.apps.joinToString(","), profile.mode.name,
-            profile.scheduled, profile.start, profile.end, profile.allow, profile.days)) }
+    }
+
+    private fun saveFailure(e: Exception): ProfileSaveException {
+        Log.e("Grove", "Could not persist a blocking profile.", e)
+        return ProfileSaveException(e)
+    }
+
+    fun hasTargets(x: Profile): Boolean {
+        val candidates = Apps.blockable(c)
+        val payments = if (x.allow) Apps.payments(c) else emptySet()
+        return candidates.any { (pkg, _) ->
+            ProfileRules.shouldBlock(true, pkg in x.apps, x.allow, pkg in payments)
+        }
     }
 
     private companion object {
         var cache: List<Profile>? = null
-        // One thread, so quick edits are written in order.
-        val writer = Executors.newSingleThreadExecutor()
+        val saveMutex = Mutex()
     }
 
     /** Timed flags use the monotonic clock and lapse on reboot. */
@@ -71,14 +101,24 @@ class ProfileStore(private val c: Context) {
         Windows.active(LocalDate.now().dayOfWeek.value - 1, minuteNow(), x.start, x.end, x.days) &&
         !live("skip.${x.id}")
 
-    fun blocks(x: Profile, pkg: String) = if (!x.allow) pkg in x.apps else
-        pkg !in x.apps && Apps.blockable(c).any { it.first == pkg } && pkg !in Apps.payments(c)
+    fun blocks(x: Profile, pkg: String): Boolean {
+        val blockable = Apps.blockable(c).any { it.first == pkg }
+        return blocks(x, pkg, blockable)
+    }
+
+    private fun blocks(x: Profile, pkg: String, blockable: Boolean): Boolean {
+        val payment = x.allow && pkg in Apps.payments(c)
+        return ProfileRules.shouldBlock(blockable, pkg in x.apps, x.allow, payment)
+    }
 
     fun verdict(pkg: String): Verdict? {
+        val blockable = Apps.blockable(c).any { it.first == pkg }
         val inSession = if (session.blocking()) session.profile else null
-        val limit = if (UsageSource(c).reached(pkg))
+        val limit = if (blockable && UsageSource(c).reached(pkg))
             listOf(Profile("Daily limit", setOf(pkg), Mode.Firm, false, 0, 240)) else emptyList()
-        val hits = all().filter { (it.id == inSession || scheduleActive(it)) && blocks(it, pkg) } + limit
+        val hits = if (blockable)
+            all().filter { (it.id == inSession || scheduleActive(it)) && blocks(it, pkg, true) } + limit
+        else emptyList()
         val mode = hits.maxOfOrNull { it.mode } ?: return null
         // A pass granted under a milder mode does not open a stricter block.
         if (live("pass.$pkg") && p.getInt("pass.$pkg.mode", 0) >= mode.ordinal) return null

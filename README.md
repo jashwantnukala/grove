@@ -4,7 +4,9 @@ Grove is an offline-first Android focus and app-blocking app (Android 10+, API 2
 
 ## Build a signed APK with GitHub Actions
 
-The workflow in `.github/workflows/build.yml` runs the unit tests and builds a signed release APK. It requires a persistent PKCS12 signing key; do not commit the key or its password.
+The workflow in `.github/workflows/build.yml` runs the unit tests and always uploads a debug APK. It also builds and uploads a signed release APK when both repository signing secrets are configured. Never commit the key or its password.
+
+The keystore and password previously pasted in chat must be treated as compromised. Do not reuse them; generate a replacement before the first release.
 
 The project includes the Gradle wrapper, so CI and local builds use the same Gradle version. To build locally, install Android Studio with Android SDK Platform 35 and use JDK 17, then run `./gradlew testReleaseUnitTest assembleDebug` from the project folder. The signed release workflow remains the recommended way to produce an updateable APK.
 
@@ -12,15 +14,15 @@ The project includes the Gradle wrapper, so CI and local builds use the same Gra
 2. On a trusted computer with Java `keytool`, create the key outside the project directory:
 
    ```sh
-   keytool -genkeypair -v -storetype PKCS12 -keystore "$HOME/grove-signing.p12" \
+   keytool -genkeypair -v -storetype PKCS12 -keystore "$HOME/grove-signing-v2.p12" \
      -alias grove -keyalg RSA -keysize 2048 -validity 10000
    ```
 
    Keep a secure backup of this file. Use one password for the store and key (press Enter at the key-password prompt to reuse the store password). Losing the key means future APKs cannot update installations signed with it.
 3. In the repository, open **Settings → Secrets and variables → Actions → New repository secret**. Add:
-   - `KEYSTORE_BASE64`: the one-line base64 encoding of `grove-signing.p12` (on macOS, `base64 < "$HOME/grove-signing.p12" | tr -d '\n' | pbcopy`, then paste into GitHub).
+   - `KEYSTORE_BASE64`: the one-line base64 encoding of `grove-signing-v2.p12` (on macOS, `base64 < "$HOME/grove-signing-v2.p12" | tr -d '\n' | pbcopy`, then paste into GitHub).
    - `KEY_PASSWORD`: the password used for the PKCS12 store and key.
-4. Push a change or open **Actions → Build Grove APK → Run workflow**. A successful run uploads a `grove-apk` artifact. Download and unzip it to get `app-release.apk`.
+4. Push a change or open **Actions → Build Grove APK → Run workflow**. Every successful run uploads `grove-debug-apk` for testing. With both secrets configured, it also uploads `grove-release-apk`; download and unzip that artifact to get the updateable `app-release.apk`.
 
 The workflow deliberately fails if signing secrets are missing. Never put the signing key, its password, or a service-role key in the repository.
 
