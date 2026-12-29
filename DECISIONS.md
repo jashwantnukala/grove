@@ -18,5 +18,5 @@
 - Limit bonuses require usage not to exceed the configured limit; there is no one-minute grace. Firm early-exit waits also apply to stopwatch and Pomodoro sessions.
 - Release signing uses one PKCS12 key, alias `grove`, held outside the repository in GitHub secrets. CI requires `KEYSTORE_BASE64` and `KEY_PASSWORD`; no signing key is included. The previously shared key must be replaced before any release.
 - Nunito is bundled with its SIL Open Font License so every build uses the same typography without depending on a CI-time download.
-- CI always tests and uploads a debug APK; signed release generation runs only when both signing secrets are configured. Partial secret configuration fails explicitly.
+- CI always tests and uploads a debug APK. Signed release generation additionally requires a manual workflow dispatch with `signed_release` enabled and both signing secrets; partial secret configuration fails explicitly. The previously disclosed key is untrusted until replaced.
 - The Gradle 8.10.2 wrapper is the project build entry point. SDK-backed `testReleaseUnitTest assembleDebug` passes (25 tests); release signing and device behavior remain unverified.
