@@ -1,0 +1,30 @@
+name: Build Grove APK
+on: [push, workflow_dispatch]
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Fetch Nunito (the app uses the system font if this fails)
+        run: |
+          mkdir -p app/src/main/assets
+          curl -fsSL -o app/src/main/assets/nunito.ttf "https://github.com/google/fonts/raw/main/ofl/nunito/Nunito%5Bwght%5D.ttf" || echo "::warning::Nunito not downloaded"
+      - name: Decode release signing key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          test -n "$KEYSTORE_BASE64" || { echo "::error::Configure KEYSTORE_BASE64 and KEY_PASSWORD repository secrets."; exit 1; }
+          test -n "$KEY_PASSWORD" || { echo "::error::Configure KEYSTORE_BASE64 and KEY_PASSWORD repository secrets."; exit 1; }
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/grove.p12"
+          test -s "$RUNNER_TEMP/grove.p12" || { echo "::error::The decoded signing key is empty."; exit 1; }
+          echo "KEYSTORE_FILE=$RUNNER_TEMP/grove.p12" >> "$GITHUB_ENV"
+      - name: Test and build
+        env:
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: ./gradlew testReleaseUnitTest assembleRelease
+      - uses: actions/upload-artifact@v4
+        with: { name: grove-apk, path: app/build/outputs/apk/release/*.apk }

@@ -1,0 +1,8 @@
+*.jks
+*.p12
+*.b64
+build/
+.gradle/
+.kotlin/
+.DS_Store
+local.properties
