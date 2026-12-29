@@ -1,17 +1,22 @@
 package app.grove
 
+import android.Manifest
+import android.app.TimePickerDialog
 import android.content.Intent
 import android.os.Build
 import android.provider.Settings
+import android.net.Uri
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import android.net.Uri
 
 @Composable
 fun YouScreen() {
@@ -19,6 +24,43 @@ fun YouScreen() {
     var goal by remember { mutableIntStateOf(Goals(c).next) }
     fun change(by: Int) { goal = (goal + by).coerceIn(15, 480); Goals(c).change(goal) }
     fun open(action: String) = c.startActivity(Intent(action))
+    var notificationsAllowed by remember { mutableStateOf(GroveNotifications.notificationsAllowed(c)) }
+    var dailyReminder by remember { mutableStateOf(GroveNotifications.dailyReminderEnabled(c)) }
+    val (savedHour, savedMinute) = GroveNotifications.dailyReminderTime(c)
+    var reminderHour by remember { mutableIntStateOf(savedHour) }
+    var reminderMinute by remember { mutableIntStateOf(savedMinute) }
+    var pendingReminderEnable by remember { mutableStateOf(false) }
+    var permissionMessage by remember { mutableStateOf("") }
+    fun enableReminder() {
+        GroveNotifications.setDailyReminderEnabled(c, true)
+        dailyReminder = true
+        pendingReminderEnable = false
+        permissionMessage = ""
+    }
+    val permissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        notificationsAllowed = GroveNotifications.notificationsAllowed(c)
+        if (granted && notificationsAllowed && pendingReminderEnable) enableReminder()
+        else if (pendingReminderEnable) {
+            pendingReminderEnable = false
+            permissionMessage = "Allow Grove notifications in Android settings to enable the reminder."
+        }
+    }
+    val settingsLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) {
+        notificationsAllowed = GroveNotifications.notificationsAllowed(c)
+        if (notificationsAllowed && pendingReminderEnable) enableReminder()
+        else if (pendingReminderEnable) {
+            pendingReminderEnable = false
+            permissionMessage = "Notifications are still off, so the reminder was not enabled."
+        }
+    }
+    fun openNotificationSettings() {
+        settingsLauncher.launch(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+            .putExtra(Settings.EXTRA_APP_PACKAGE, c.packageName))
+    }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("You", style = MaterialTheme.typography.headlineLarge)
@@ -28,6 +70,57 @@ fun YouScreen() {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton({ change(-15) }) { Text("15 less") }
                 OutlinedButton({ change(15) }) { Text("15 more") }
+            }
+        }
+        GCard {
+            Text("Notifications", style = MaterialTheme.typography.titleLarge)
+            Text(if (notificationsAllowed) "Focus and protection updates are enabled."
+                else "Notifications are off. Focus sessions still work, but Grove cannot alert you while you’re away.")
+            if (!notificationsAllowed) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    OutlinedButton({
+                        permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    }) { Text("Allow notifications") }
+                } else {
+                    OutlinedButton(::openNotificationSettings) { Text("Notification settings") }
+                }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Daily goal reminder")
+                    Text("Off by default; gentle and only sent if your goal is unfinished.")
+                }
+                Switch(
+                    checked = dailyReminder,
+                    onCheckedChange = { enabled ->
+                        if (!enabled) {
+                            GroveNotifications.setDailyReminderEnabled(c, false)
+                            dailyReminder = false
+                            permissionMessage = ""
+                        } else if (notificationsAllowed) {
+                            GroveNotifications.setDailyReminderEnabled(c, true)
+                            dailyReminder = true
+                            permissionMessage = ""
+                        } else {
+                            pendingReminderEnable = true
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU)
+                                permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                            else openNotificationSettings()
+                        }
+                    }
+                )
+            }
+            OutlinedButton({
+                TimePickerDialog(c, { _, hour, minute ->
+                    reminderHour = hour
+                    reminderMinute = minute
+                    GroveNotifications.setDailyReminderTime(c, hour, minute)
+                }, reminderHour, reminderMinute, true).show()
+            }) { Text("Reminder time: %02d:%02d".format(reminderHour, reminderMinute)) }
+            if (permissionMessage.isNotEmpty()) Text(permissionMessage)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && pendingReminderEnable.not() &&
+                !notificationsAllowed && permissionMessage.isNotEmpty()) {
+                OutlinedButton(::openNotificationSettings) { Text("Open notification settings") }
             }
         }
         GCard {

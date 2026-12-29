@@ -38,3 +38,9 @@ Only install an APK produced by a workflow you trust. Transfer it to the phone, 
 Do not disable Play Protect globally. Sideloaded accessibility apps may be warned about or blocked; only continue if Android offers an install option and you have verified that the APK came from your own successful workflow. If the device refuses installation, stop rather than trying to bypass its protection. Play Protect and accessibility behavior differ across Android versions and manufacturers.
 
 Force-stopping Grove stops protection until Grove is opened again. Device-specific background and screen-off reliability has not been tested.
+
+## Notifications and navigation
+
+Grove can show an ongoing focus timer, Pomodoro phase/session completion alerts, and a protection-stopped alert. On Android 13+, the Start screen offers notification permission before a session, and enabling the daily reminder requests it if needed; it is not requested on first launch. The optional daily-goal reminder is off by default and can be timed under **You**. Android may delay timer and reminder alarms while the phone is idle.
+
+From a page other than Today, Back returns to Today. On Today, press Back twice within two seconds to exit; a single press keeps Grove open.

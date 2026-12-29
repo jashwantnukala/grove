@@ -29,6 +29,9 @@
 - Redesigned the launcher icon as a growing tree inside a focus-timer ring, with a monochrome adaptive-icon layer for Android 13+.
 - Updated CI to always test/build a debug APK; signed releases require a manual opt-in and both signing secrets.
 - Fixed Compose build errors found during SDK-backed validation, including the unsupported typography constructor; the final build now compiles successfully.
+- Added session chronometer notifications, Pomodoro/session completion alerts, protection-stopped alerts, and an optional, configurable daily-goal reminder. Android 13+ notification permission is requested contextually; timer/reminder alarms are inexact and may be delayed in idle modes.
+- Changed Back behavior so one press from Today keeps the app open; a second press within two seconds exits. Other pages return to Today first.
+- Editor diagnostics report no errors in the changed Kotlin files, and the Android manifest parses. The current notification changes have not yet been compiled or unit-tested; the default local Android SDK is unavailable in this environment.
 
 ## Not complete / external gates
 

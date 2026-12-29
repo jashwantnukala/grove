@@ -51,10 +51,18 @@ class FallbackService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         getSystemService(NotificationManager::class.java).createNotificationChannel(
             NotificationChannel("backup", "Backup blocking", NotificationManager.IMPORTANCE_LOW))
-        val note = Notification.Builder(this, "backup").setSmallIcon(R.drawable.ic_tree)
-            .setContentTitle("Grove backup blocking is on").build()
+        val note = Notification.Builder(this, "backup")
+            .setSmallIcon(R.drawable.ic_tree_monochrome)
+            .setContentTitle("Grove backup blocking is on")
+            .setContentText("Tap to check your blocking profiles and protection status.")
+            .setContentIntent(GroveNotifications.openAppPendingIntent(this))
+            .setCategory(Notification.CATEGORY_SERVICE)
+            .setOnlyAlertOnce(true)
+            .setOngoing(true)
+            .build()
         if (Build.VERSION.SDK_INT >= 34) startForeground(1, note, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
         else startForeground(1, note)
+        GroveNotifications.protectionRestored(this)
         if (!running) {
             running = true
             BlockService.connectedAt = SystemClock.elapsedRealtime()
@@ -65,5 +73,13 @@ class FallbackService : Service() {
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
-    override fun onDestroy() { running = false; handler.removeCallbacks(tick); overlay.hide(); super.onDestroy() }
+    override fun onDestroy() {
+        running = false
+        handler.removeCallbacks(tick)
+        overlay.hide()
+        val profiles = ProfileStore(this)
+        if (!BlockService.connected && profiles.all().any(profiles::hasTargets))
+            GroveNotifications.protectionStopped(this)
+        super.onDestroy()
+    }
 }

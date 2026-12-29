@@ -20,3 +20,5 @@
 - Nunito is bundled with its SIL Open Font License so every build uses the same typography without depending on a CI-time download.
 - CI always tests and uploads a debug APK. Signed release generation additionally requires a manual workflow dispatch with `signed_release` enabled and both signing secrets; partial secret configuration fails explicitly. The previously disclosed key is untrusted until replaced.
 - The Gradle 8.10.2 wrapper is the project build entry point. SDK-backed `testReleaseUnitTest assembleDebug` passes (25 tests); release signing and device behavior remain unverified.
+- Focus notifications use an ongoing chronometer; Pomodoro/session completion and protection status use alert notifications. Daily goal reminders are opt-in, stored locally, and scheduled with inexact alarms so Android idle modes may delay delivery. Request notification permission only when a feature needs it.
+- Back from secondary pages returns to Today; exiting from Today requires a second Back press within two seconds to avoid accidental single-press exits.

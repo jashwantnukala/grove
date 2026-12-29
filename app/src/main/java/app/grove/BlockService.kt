@@ -63,7 +63,9 @@ class BlockService : AccessibilityService() {
     }
 
     override fun onServiceConnected() {
-        connected = true; connectedAt = SystemClock.elapsedRealtime(); instance = this; handler.removeCallbacks(tick); tick.run()
+        connected = true; connectedAt = SystemClock.elapsedRealtime(); instance = this
+        GroveNotifications.protectionRestored(this)
+        handler.removeCallbacks(tick); tick.run()
     }
 
     override fun onAccessibilityEvent(e: AccessibilityEvent) {
@@ -80,5 +82,22 @@ class BlockService : AccessibilityService() {
     }
 
     override fun onInterrupt() {}
-    override fun onDestroy() { connected = false; instance = null; handler.removeCallbacks(tick); overlay.hide(); super.onDestroy() }
+    private fun disconnect() {
+        val wasConnected = connected
+        connected = false
+        instance = null
+        handler.removeCallbacks(tick)
+        overlay.hide()
+        if (wasConnected && !FallbackService.running) GroveNotifications.protectionStopped(this)
+    }
+
+    override fun onUnbind(intent: android.content.Intent?): Boolean {
+        disconnect()
+        return super.onUnbind(intent)
+    }
+
+    override fun onDestroy() {
+        disconnect()
+        super.onDestroy()
+    }
 }

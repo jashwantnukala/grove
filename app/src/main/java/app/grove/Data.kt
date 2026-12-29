@@ -161,6 +161,7 @@ class SessionStore(private val c: Context) {
     val finishing get() = p.getBoolean("finishing", false)
     val finishFailed get() = p.getBoolean("finishFailed", false)
     val profile: String? get() = p.getString("profile", null)
+    val subject get() = p.getString("subject", "") ?: ""
     val planned get() = p.getLong("planned", 0)
 
     @Synchronized fun start(
@@ -180,6 +181,7 @@ class SessionStore(private val c: Context) {
             .putLong("start", now).putLong("began", now).putLong("saved", 0).putLong("savedAt", now)
             .putInt("boot", boot())
             .putLong("day", Rules.day(System.currentTimeMillis(), ZoneId.systemDefault())).apply()
+        GroveNotifications.syncSession(c, this)
     }
 
     fun recoverPendingFinish() {
@@ -200,6 +202,7 @@ class SessionStore(private val c: Context) {
         if (pauseLeft > 0) {
             val now = SystemClock.elapsedRealtime()
             p.edit().putLong("before", f).putLong("saved", f).putLong("savedAt", now).putLong("pauseAt", now).apply()
+            GroveNotifications.syncSession(c, this)
         }
     }
 
@@ -212,6 +215,7 @@ class SessionStore(private val c: Context) {
         // Time beyond the allowance counts as running again.
         p.edit().putLong("start", at + pause).putLong("saved", p.getLong("before", 0))
             .putLong("savedAt", now).putLong("pauseUsed", used + pause).remove("pauseAt").apply()
+        GroveNotifications.syncSession(c, this)
     }
 
     fun blocking() = running() && !(pomodoro && Rules.pomodoro(focused()).onBreak)
@@ -251,6 +255,7 @@ class SessionStore(private val c: Context) {
                 sessionStartedAt = p.getLong("began", -1)
             ))
         val key = p.getString("sessionKey", null) ?: UUID.randomUUID().toString()
+        GroveNotifications.cancelSession(c)
         val saved = p.edit()
             .putBoolean("finishing", true)
             .putBoolean("finishFailed", false)
@@ -293,6 +298,7 @@ class SessionStore(private val c: Context) {
                 p.edit().putBoolean("finishFailed", true).apply()
                 return@thread
             }
+            GroveNotifications.sessionEnded(app, key, s)
             try {
                 GroveWidget.refresh(app)
             } catch (e: Exception) {

@@ -1,12 +1,17 @@
 package app.grove
 
+import android.Manifest
 import android.content.Intent
+import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
 import android.provider.Settings
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -40,6 +45,8 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         val store = SessionStore(this)
         store.recoverPendingFinish()
+        GroveNotifications.syncSession(this, store)
+        GroveNotifications.scheduleDailyReminder(this)
         val apps = Apps.blockable(this)
         setContent {
             GroveTheme {
@@ -48,7 +55,21 @@ class MainActivity : ComponentActivity() {
                 val trees by remember { dao.trees() }.collectAsState(emptyList())
                 var welcomed by remember { mutableStateOf(welcomed(this)) }
                 LaunchedEffect(Unit) { while (true) { delay(1000); now++ } }
-                BackHandler(page != "Today") { page = "Today" }
+                var lastBackPress by remember { mutableLongStateOf(0L) }
+                BackHandler(enabled = welcomed) {
+                    if (page != "Today") {
+                        page = "Today"
+                        lastBackPress = 0
+                    } else {
+                        val pressedAt = SystemClock.elapsedRealtime()
+                        if (lastBackPress != 0L && pressedAt - lastBackPress <= 2_000L) {
+                            finish()
+                        } else {
+                            lastBackPress = pressedAt
+                            Toast.makeText(this@MainActivity, "Press back again to exit Grove", Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                }
                 if (!welcomed) Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                     Welcome { setWelcomed(this); welcomed = true }
                 } else {
@@ -93,6 +114,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        SessionStore(this).takeIf { it.active }?.let { GroveNotifications.syncSession(this, it) }
         if (!BlockService.connected && Settings.canDrawOverlays(this) && UsageSource(this).allowed())
             startForegroundService(Intent(this, FallbackService::class.java))
     }
@@ -162,6 +184,15 @@ class MainActivity : ComponentActivity() {
 
     @Composable
     private fun Start(store: SessionStore) {
+        val context = this@MainActivity
+        var notificationsAllowed by remember { mutableStateOf(GroveNotifications.notificationsAllowed(context)) }
+        var permissionDenied by remember { mutableStateOf(false) }
+        val notificationPermission = rememberLauncherForActivityResult(
+            ActivityResultContracts.RequestPermission()
+        ) { granted ->
+            notificationsAllowed = GroveNotifications.notificationsAllowed(context)
+            permissionDenied = !granted && !notificationsAllowed
+        }
         val profileStore = remember { ProfileStore(this) }
         val profiles = profileStore.all()
         val selectedProfile = profiles.firstOrNull { it.id == chosen }
@@ -190,6 +221,26 @@ class MainActivity : ComponentActivity() {
                     Text("This session will start without app blocking.")
                     Text("You can still focus, but Grove has not confirmed protection for this profile.")
                     OutlinedButton({ page = "You" }) { Text("Set up protection") }
+                }
+            }
+            if (!notificationsAllowed) item {
+                GCard {
+                    Text("Focus notifications are off", style = MaterialTheme.typography.titleLarge)
+                    Text("Your session still works, but Grove cannot notify you about session changes while you’re away.")
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        OutlinedButton({
+                            notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        }) { Text("Allow notifications") }
+                    } else {
+                        OutlinedButton({
+                            startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                                .putExtra(Settings.EXTRA_APP_PACKAGE, packageName))
+                        }) { Text("Notification settings") }
+                    }
+                    if (permissionDenied) OutlinedButton({
+                        startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                            .putExtra(Settings.EXTRA_APP_PACKAGE, packageName))
+                    }) { Text("Open notification settings") }
                 }
             }
             item {
