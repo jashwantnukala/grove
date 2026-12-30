@@ -1,0 +1,28 @@
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="start_focus"
+        android:enabled="true"
+        android:icon="@drawable/ic_tree"
+        android:shortcutShortLabel="@string/shortcut_focus"
+        android:shortcutLongLabel="@string/shortcut_focus_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="app.grove"
+            android:targetClass="app.grove.MainActivity">
+            <extra android:name="app.grove.extra.DESTINATION" android:value="Start"/>
+        </intent>
+    </shortcut>
+    <shortcut
+        android:shortcutId="open_forest"
+        android:enabled="true"
+        android:icon="@drawable/ic_tree"
+        android:shortcutShortLabel="@string/shortcut_forest"
+        android:shortcutLongLabel="@string/shortcut_forest_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="app.grove"
+            android:targetClass="app.grove.MainActivity">
+            <extra android:name="app.grove.extra.DESTINATION" android:value="Forest"/>
+        </intent>
+    </shortcut>
+</shortcuts>

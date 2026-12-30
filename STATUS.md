@@ -1,5 +1,18 @@
 # Status
 
+## Current local work (not pushed)
+
+- Added an explicit first-run Accessibility disclosure/consent flow, plus a clear option to continue using the timer without blocking. Returning from Android Settings refreshes the displayed access state.
+- Added a one-time, in-context notification explanation before the first focus session that needs notification access. Starting a session without alerts remains available.
+- Clarified Usage Access and overlay access as separate, optional special settings for the backup blocker; its running status now refreshes while the screen is open.
+- Reworked the Forest screen with original landscape and species-specific tree illustrations, real planted-tree/Leaves totals, unlock progress, and an honest empty state.
+- Updated Today to distinguish a connected blocker from an actually configured profile, and added a route to select apps when none are configured.
+- Reduced idle UI polling to once a minute; the active focus screen refreshes every second, while other screens during a session refresh every five seconds.
+- Added native Android entry points: app-icon Focus/Forest shortcuts, a Quick Settings tile, a progress-aware home-screen widget with a session action, and notification Pause/Resume controls guarded by the session's pause rules.
+- Added intent routing so those entry points open the session setup or existing session without starting one silently.
+- Editor diagnostics report no errors in the touched Kotlin and XML files. The changed Android XML resources parse, and `git diff --check` passes.
+- These checks cover the current local phone-integration changes only at the editor/XML level. The successful SDK-backed build and CI runs listed above predate these latest changes. The checked-in wrapper hits a stale Gradle daemon with a missing `gradle-runtime-api-info-8.10.2.jar`; invoking the cached Gradle directly with `--no-daemon` gets past that, but the build then stops because Android SDK Platform 35 is not installed or configured. No build, tests, or device checks have completed for the current phone integrations.
+
 ## Verification
 
 - With a temporary Android SDK Platform 35 under `/tmp`, `./gradlew testReleaseUnitTest assembleDebug` passed: **25 unit tests passed**, and Kotlin, Compose, Java, Hilt, and Room/KSP compilation succeeded.

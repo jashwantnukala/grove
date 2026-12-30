@@ -30,8 +30,17 @@ import java.time.LocalDate
 import java.time.ZoneId
 import kotlinx.coroutines.delay
 
+private data class PendingFocusStart(val minutes: Int, val pomodoro: Boolean)
+
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
+    companion object {
+        const val EXTRA_DESTINATION = "app.grove.extra.DESTINATION"
+        const val PAGE_TODAY = "Today"
+        const val PAGE_START = "Start"
+        const val PAGE_FOREST = "Forest"
+    }
+
     @Inject lateinit var dao: SessionDao
     private var now by mutableIntStateOf(0)
     private var page by mutableStateOf("Today")
@@ -40,9 +49,13 @@ class MainActivity : ComponentActivity() {
     private var minutes by mutableIntStateOf(25)
     private var screenTime by mutableStateOf(false)
     private var giveUpAt by mutableLongStateOf(0)
+    private var permissionRefresh by mutableIntStateOf(0)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        chosen = GroveQuickStartPreferences.profileId(this)
+        minutes = GroveQuickStartPreferences.minutes(this)
+        page = requestedPage(intent)
         val store = SessionStore(this)
         store.recoverPendingFinish()
         GroveNotifications.syncSession(this, store)
@@ -54,7 +67,18 @@ class MainActivity : ComponentActivity() {
                 val ledger by remember { dao.leaves() }.collectAsState(emptyList())
                 val trees by remember { dao.trees() }.collectAsState(emptyList())
                 var welcomed by remember { mutableStateOf(welcomed(this)) }
-                LaunchedEffect(Unit) { while (true) { delay(1000); now++ } }
+                LaunchedEffect(store.active, page) {
+                    while (true) {
+                        delay(
+                            when {
+                                store.active && page == "Today" -> 1_000
+                                store.active -> 5_000
+                                else -> 60_000
+                            }
+                        )
+                        now++
+                    }
+                }
                 var lastBackPress by remember { mutableLongStateOf(0L) }
                 BackHandler(enabled = welcomed) {
                     if (page != "Today") {
@@ -71,7 +95,11 @@ class MainActivity : ComponentActivity() {
                     }
                 }
                 if (!welcomed) Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-                    Welcome { setWelcomed(this); welcomed = true }
+                    Welcome(permissionRefresh) {
+                        setWelcomed(this)
+                        welcomed = true
+                        if (BlockService.connected) page = "Blocking"
+                    }
                 } else {
                     now // the Start button follows the session state
                     Scaffold(
@@ -97,12 +125,12 @@ class MainActivity : ComponentActivity() {
                                 "Today" -> Today(store, history, ledger.filter { it.day == today() }.sumOf { it.amount })
                                 "Forest" -> ForestScreen(done(history), today(), ledger.sumOf { it.amount },
                                     trees.map { t -> Grown(t.day, t.minutes, t.species?.let { Species.valueOf(it) }) })
-                                "Stats" -> Stats(history, apps)
+                                "Stats" -> Stats(history, apps, permissionRefresh)
                                 "Start" -> Start(store)
                                 "Blocking" -> BlockingScreen(ProfileStore(this@MainActivity), store, apps)
                                 else -> Column {
                                     Button({ page = "Blocking" }, Modifier.fillMaxWidth()) { Text("Blocking profiles") }
-                                    YouScreen()
+                                    YouScreen(permissionRefresh) { page = "Blocking" }
                                 }
                             }
                         }
@@ -112,11 +140,27 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        page = requestedPage(intent)
+    }
+
+    private fun requestedPage(intent: Intent): String = when (intent.getStringExtra(EXTRA_DESTINATION)) {
+        PAGE_START -> if (SessionStore(this).active) PAGE_TODAY else PAGE_START
+        PAGE_FOREST -> PAGE_FOREST
+        else -> PAGE_TODAY
+    }
+
     override fun onResume() {
         super.onResume()
+        permissionRefresh++
         SessionStore(this).takeIf { it.active }?.let { GroveNotifications.syncSession(this, it) }
-        if (!BlockService.connected && Settings.canDrawOverlays(this) && UsageSource(this).allowed())
+        if (ProtectionPreferences.backupBlockingEnabled(this) &&
+            !BlockService.connected && Settings.canDrawOverlays(this) && UsageSource(this).allowed())
             startForegroundService(Intent(this, FallbackService::class.java))
+        else if (!ProtectionPreferences.backupBlockingEnabled(this) && FallbackService.running)
+            stopService(Intent(this, FallbackService::class.java))
     }
 
     private fun today() = Rules.day(System.currentTimeMillis(), ZoneId.systemDefault())
@@ -146,9 +190,10 @@ class MainActivity : ComponentActivity() {
         val streak = Forest.streakOf(done(history), today()) { goals.on(it) }
         val profiles = ProfileStore(this)
         val allProfiles = profiles.all()
-        val hasBlockingTargets = remember(allProfiles, now / 60) {
+        val hasBlockingTargets = remember(allProfiles) {
             allProfiles.any(profiles::hasTargets)
         }
+        val protectionConnected = protectedNow()
         val usage = UsageSource(this)
         LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp),
             contentPadding = PaddingValues(top = 12.dp, bottom = 96.dp)) {
@@ -162,14 +207,20 @@ class MainActivity : ComponentActivity() {
             }
             item {
                 GCard {
-                    Text(if (protectedNow()) "Blocking service is connected" else "Blocking service is not connected",
+                    Text(
+                        when {
+                            !protectionConnected -> "Blocking service is not connected"
+                            hasBlockingTargets -> "Blocking service is connected"
+                            else -> "Blocking is connected, but no apps are selected"
+                        },
                         style = MaterialTheme.typography.titleLarge)
-                    if (!hasBlockingTargets)
-                        Text("No apps are selected to block.")
+                    if (!hasBlockingTargets) Text("Choose apps in a profile before expecting Grove to block them.")
                     Text(nextBlock(allProfiles, profiles))
-                    if (!protectedNow()) OutlinedButton({
-                        startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
-                    }) { Text("Turn on protection") }
+                    if (!protectionConnected || !hasBlockingTargets) OutlinedButton({
+                        page = if (protectionConnected) "Blocking" else "You"
+                    }) {
+                        Text(if (protectionConnected) "Choose apps to block" else "Set up protection")
+                    }
                 }
             }
             if (usage.allowed()) item {
@@ -185,25 +236,59 @@ class MainActivity : ComponentActivity() {
     @Composable
     private fun Start(store: SessionStore) {
         val context = this@MainActivity
+        val profileStore = remember { ProfileStore(this) }
+        val profiles = profileStore.all()
+        val selectedProfile = profiles.firstOrNull { it.id == chosen }
+        val hasTargets = remember(selectedProfile) {
+            selectedProfile?.let(profileStore::hasTargets) == true
+        }
+        val protectionAvailable = protectedNow() && hasTargets
         var notificationsAllowed by remember { mutableStateOf(GroveNotifications.notificationsAllowed(context)) }
         var permissionDenied by remember { mutableStateOf(false) }
+        var pendingStart by remember { mutableStateOf<PendingFocusStart?>(null) }
+        var showNotificationRationale by remember { mutableStateOf(false) }
+        fun go(length: Int, pomo: Boolean = false) {
+            giveUpAt = 0
+            val canPause = selectedProfile?.let { Rules.canPause(it.mode) } == true
+            if (store.startIfInactive(chosen, length, subject.trim(), pomo, hasTargets, canPause)) {
+                GroveQuickStartPreferences.save(context, chosen, if (length > 0) length else minutes)
+            }
+            page = "Today"
+        }
+        fun startPendingWithoutNotifications() {
+            GroveNotifications.markSessionPermissionPrompted(context)
+            showNotificationRationale = false
+            pendingStart?.let { go(it.minutes, it.pomodoro) }
+            pendingStart = null
+        }
         val notificationPermission = rememberLauncherForActivityResult(
             ActivityResultContracts.RequestPermission()
         ) { granted ->
             notificationsAllowed = GroveNotifications.notificationsAllowed(context)
             permissionDenied = !granted && !notificationsAllowed
+            pendingStart?.let { go(it.minutes, it.pomodoro) }
+            pendingStart = null
         }
-        val profileStore = remember { ProfileStore(this) }
-        val profiles = profileStore.all()
-        val selectedProfile = profiles.firstOrNull { it.id == chosen }
-        val hasTargets = remember(selectedProfile, now / 60) {
-            selectedProfile?.let(profileStore::hasTargets) == true
+        val notificationSettings = rememberLauncherForActivityResult(
+            ActivityResultContracts.StartActivityForResult()
+        ) {
+            notificationsAllowed = GroveNotifications.notificationsAllowed(context)
+            pendingStart?.let { go(it.minutes, it.pomodoro) }
+            pendingStart = null
         }
-        val protectionAvailable = protectedNow() && hasTargets
-        fun go(length: Int, pomo: Boolean = false) {
-            giveUpAt = 0
-            store.start(chosen, length, subject.trim(), pomo, hasTargets)
-            page = "Today"
+        fun begin(length: Int, pomo: Boolean = false) {
+            if (notificationsAllowed || GroveNotifications.sessionPermissionPrompted(context)) {
+                go(length, pomo)
+            } else {
+                pendingStart = PendingFocusStart(length, pomo)
+                showNotificationRationale = true
+            }
+        }
+        fun openNotificationSettings() {
+            notificationSettings.launch(
+                Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                    .putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+            )
         }
         LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp),
             contentPadding = PaddingValues(vertical = 12.dp)) {
@@ -229,30 +314,51 @@ class MainActivity : ComponentActivity() {
                     Text("Your session still works, but Grove cannot notify you about session changes while you’re away.")
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                         OutlinedButton({
+                            GroveNotifications.markSessionPermissionPrompted(context)
                             notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
                         }) { Text("Allow notifications") }
                     } else {
-                        OutlinedButton({
-                            startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
-                                .putExtra(Settings.EXTRA_APP_PACKAGE, packageName))
-                        }) { Text("Notification settings") }
+                        OutlinedButton(::openNotificationSettings) { Text("Notification settings") }
                     }
-                    if (permissionDenied) OutlinedButton({
-                        startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
-                            .putExtra(Settings.EXTRA_APP_PACKAGE, packageName))
-                    }) { Text("Open notification settings") }
+                    if (permissionDenied) OutlinedButton(::openNotificationSettings) {
+                        Text("Open notification settings")
+                    }
                 }
             }
             item {
                 GCard {
                     Text("$minutes minutes", style = MaterialTheme.typography.displayMedium)
                     Slider(minutes.toFloat(), { minutes = (it / 5).toInt() * 5 }, valueRange = 10f..180f)
-                    Button({ go(minutes) }, Modifier.fillMaxWidth()) { Text("Start countdown") }
-                    OutlinedButton({ go(0, true) }, Modifier.fillMaxWidth()) { Text("Start Pomodoro") }
-                    OutlinedButton({ go(0) }, Modifier.fillMaxWidth()) { Text("Start stopwatch") }
+                    Button({ begin(minutes) }, Modifier.fillMaxWidth()) { Text("Start countdown") }
+                    OutlinedButton({ begin(0, true) }, Modifier.fillMaxWidth()) { Text("Start Pomodoro") }
+                    OutlinedButton({ begin(0) }, Modifier.fillMaxWidth()) { Text("Start stopwatch") }
                 }
             }
         }
+        if (showNotificationRationale) AlertDialog(
+            onDismissRequest = ::startPendingWithoutNotifications,
+            title = { Text("Stay up to date during focus?") },
+            text = {
+                Text(
+                    "Grove can show your running timer, Pomodoro breaks, and when a session ends. " +
+                        "Android will ask to allow notifications. This is optional; your session can start without alerts."
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    GroveNotifications.markSessionPermissionPrompted(context)
+                    showNotificationRationale = false
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    } else {
+                        openNotificationSettings()
+                    }
+                }) { Text("Continue to permission") }
+            },
+            dismissButton = {
+                TextButton(::startPendingWithoutNotifications) { Text("Start without alerts") }
+            }
+        )
     }
 
     @Composable
@@ -282,7 +388,7 @@ class MainActivity : ComponentActivity() {
                 Text("To leave early, open a blocked app and use Emergency exit.")
             else {
                 if (store.paused) Button({ store.resume() }) { Text("Resume") }
-                else if (!onBreak && Rules.canPause(profile.mode) && store.pauseLeft > 0)
+                else if (!onBreak && store.pauseAllowed && store.pauseLeft > 0)
                     OutlinedButton({ store.pause() }) { Text("Pause") }
                 val firm = protecting && profile.mode == Mode.Firm
                 val wait = (giveUpAt - SystemClock.elapsedRealtime() + 999) / 1000
@@ -319,13 +425,13 @@ class MainActivity : ComponentActivity() {
     }
 
     @Composable
-    private fun Stats(history: List<Session>, apps: List<Pair<String, String>>) {
+    private fun Stats(history: List<Session>, apps: List<Pair<String, String>>, permissionRefresh: Int) {
         Column {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilterChip(!screenTime, { screenTime = false }, { Text("Focus") })
                 FilterChip(screenTime, { screenTime = true }, { Text("Screen time") })
             }
-            if (screenTime) ScreenTimeScreen(apps) else {
+            if (screenTime) ScreenTimeScreen(apps, permissionRefresh) else {
             val week = (6 downTo 0).map { today() - it }
                 .map { d -> d to history.filter { it.day == d }.sumOf { it.minutes } }
             val max = week.maxOf { it.second }.coerceAtLeast(1)

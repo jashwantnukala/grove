@@ -18,13 +18,14 @@ import kotlinx.coroutines.delay
 private fun dur(ms: Long) = "${ms / 3_600_000} h ${ms / 60_000 % 60} min"
 
 @Composable
-fun ScreenTimeScreen(apps: List<Pair<String, String>>) {
+fun ScreenTimeScreen(apps: List<Pair<String, String>>, permissionRefresh: Int) {
     val c = LocalContext.current
     val source = remember { UsageSource(c) }
+    val usageAllowed = remember(permissionRefresh) { source.allowed() }
     var version by remember { mutableIntStateOf(0) }
     var editingApp by remember { mutableStateOf<Pair<String, String>?>(null) }
     var limitText by remember { mutableStateOf("") }
-    val used = remember(version) { source.today_() }
+    val used = remember(version, permissionRefresh) { source.today_() }
     LaunchedEffect(Unit) {
         while (true) {
             delay(15_000)
@@ -33,7 +34,7 @@ fun ScreenTimeScreen(apps: List<Pair<String, String>>) {
     }
     LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         item { Text("Screen time", style = MaterialTheme.typography.headlineLarge) }
-        if (!source.allowed()) item {
+        if (!usageAllowed) item {
             Text("Grove needs usage access to count screen time and apply daily limits. The data stays on this phone.")
             Button({ c.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) }) { Text("Turn on usage access") }
             Text("After turning it on, open this tab again.")

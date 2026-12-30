@@ -8,6 +8,7 @@ import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.graphics.drawable.Icon
 import android.os.SystemClock
 import android.util.Log
 import app.grove.rules.Rules
@@ -31,6 +32,9 @@ object GroveNotifications {
     private const val DAILY_ENABLED = "daily_goal_enabled"
     private const val DAILY_HOUR = "daily_goal_hour"
     private const val DAILY_MINUTE = "daily_goal_minute"
+    private const val SESSION_PERMISSION_PROMPTED = "session_permission_prompted"
+    const val ACTION_PAUSE_SESSION = "app.grove.action.PAUSE_SESSION"
+    const val ACTION_RESUME_SESSION = "app.grove.action.RESUME_SESSION"
 
     fun notificationsAllowed(context: Context): Boolean =
         context.getSystemService(NotificationManager::class.java).areNotificationsEnabled()
@@ -52,6 +56,8 @@ object GroveNotifications {
         val app = context.applicationContext
         ensureChannels(app)
         val manager = app.getSystemService(NotificationManager::class.java)
+        GroveWidget.requestRefresh(app)
+        GroveTileService.requestRefresh(app)
         if (!store.active || store.finishing) {
             manager.cancel(SESSION_NOTIFICATION)
             cancelSessionAlarm(app)
@@ -111,6 +117,24 @@ object GroveNotifications {
             }
         }
 
+        if (store.paused) {
+            builder.addAction(
+                Notification.Action.Builder(
+                    Icon.createWithResource(app, R.drawable.ic_notification_play),
+                    "Resume",
+                    sessionControlPendingIntent(app, ACTION_RESUME_SESSION)
+                ).build()
+            )
+        } else if (store.pauseAllowed && store.pauseLeft > 0 && phase?.onBreak != true) {
+            builder.addAction(
+                Notification.Action.Builder(
+                    Icon.createWithResource(app, R.drawable.ic_notification_pause),
+                    "Pause",
+                    sessionControlPendingIntent(app, ACTION_PAUSE_SESSION)
+                ).build()
+            )
+        }
+
         try {
             manager.notify(SESSION_NOTIFICATION, builder.build())
         } catch (e: SecurityException) {
@@ -124,6 +148,7 @@ object GroveNotifications {
     }
 
     fun sessionEnded(context: Context, sessionKey: String, session: Session) {
+        GroveTileService.requestRefresh(context)
         if (!notificationsAllowed(context)) return
         ensureChannels(context)
         val title = if (session.completed) "Focus session finished" else "Session ended"
@@ -169,6 +194,15 @@ object GroveNotifications {
 
     fun dailyReminderEnabled(context: Context): Boolean =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(DAILY_ENABLED, false)
+
+    fun sessionPermissionPrompted(context: Context): Boolean =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getBoolean(SESSION_PERMISSION_PROMPTED, false)
+
+    fun markSessionPermissionPrompted(context: Context) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit().putBoolean(SESSION_PERMISSION_PROMPTED, true).apply()
+    }
 
     fun dailyReminderTime(context: Context): Pair<Int, Int> {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -291,6 +325,13 @@ object GroveNotifications {
         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
     )
 
+    private fun sessionControlPendingIntent(context: Context, action: String) = PendingIntent.getBroadcast(
+        context,
+        if (action == ACTION_PAUSE_SESSION) 61 else 62,
+        Intent(context, SessionNotificationReceiver::class.java).setAction(action),
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+    )
+
     fun openAppPendingIntent(context: Context) = PendingIntent.getActivity(
         context, 0, Intent(context, MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
@@ -300,7 +341,11 @@ object GroveNotifications {
 
 class SessionNotificationReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
-        GroveNotifications.handleSessionAlarm(context.applicationContext)
+        when (intent?.action) {
+            GroveNotifications.ACTION_PAUSE_SESSION -> SessionStore(context).pause()
+            GroveNotifications.ACTION_RESUME_SESSION -> SessionStore(context).resume()
+            else -> GroveNotifications.handleSessionAlarm(context.applicationContext)
+        }
     }
 }
 

@@ -13,24 +13,45 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
 
 @Composable
-fun YouScreen() {
+fun YouScreen(permissionRefresh: Int, onOpenBlocking: () -> Unit) {
     val c = LocalContext.current
     var goal by remember { mutableIntStateOf(Goals(c).next) }
     fun change(by: Int) { goal = (goal + by).coerceIn(15, 480); Goals(c).change(goal) }
     fun open(action: String) = c.startActivity(Intent(action))
-    var notificationsAllowed by remember { mutableStateOf(GroveNotifications.notificationsAllowed(c)) }
+    var notificationsAllowed by remember(permissionRefresh) {
+        mutableStateOf(GroveNotifications.notificationsAllowed(c))
+    }
     var dailyReminder by remember { mutableStateOf(GroveNotifications.dailyReminderEnabled(c)) }
     val (savedHour, savedMinute) = GroveNotifications.dailyReminderTime(c)
     var reminderHour by remember { mutableIntStateOf(savedHour) }
     var reminderMinute by remember { mutableIntStateOf(savedMinute) }
     var pendingReminderEnable by remember { mutableStateOf(false) }
     var permissionMessage by remember { mutableStateOf("") }
+    val accessibilityEnabled = remember(permissionRefresh) {
+        PermissionChecks.accessibilityServiceEnabled(c)
+    }
+    val accessibilityConnected = remember(permissionRefresh) { BlockService.connected }
+    val usageGranted = remember(permissionRefresh) { PermissionChecks.usageAccessGranted(c) }
+    val overlayGranted = remember(permissionRefresh) { PermissionChecks.overlayAccessGranted(c) }
+    var backupEnabled by remember(permissionRefresh) {
+        mutableStateOf(ProtectionPreferences.backupBlockingEnabled(c))
+    }
+    var backupRunning by remember(permissionRefresh) { mutableStateOf(FallbackService.running) }
+    var showAccessibilityDisclosure by remember { mutableStateOf(false) }
+    LaunchedEffect(backupEnabled, permissionRefresh) {
+        while (true) {
+            backupRunning = FallbackService.running
+            delay(1_000)
+        }
+    }
     fun enableReminder() {
         GroveNotifications.setDailyReminderEnabled(c, true)
         dailyReminder = true
@@ -130,11 +151,28 @@ fun YouScreen() {
                 false -> Text("Android Advanced Protection is off.")
                 null -> Text("Grove could not verify Android Advanced Protection. If it is on, Android may prevent accessibility blocking.")
             }
-            Text(if (BlockService.connected) "Blocking service: running" else "Blocking service: not running")
-            Button({ BlockService.instance?.test() }, enabled = BlockService.connected) { Text("Test blocking") }
-            OutlinedButton({ open(Settings.ACTION_ACCESSIBILITY_SETTINGS) }) { Text("Accessibility settings") }
-            Text(if (UsageSource(c).allowed()) "Usage access: on" else "Usage access: off")
-            OutlinedButton({ open(Settings.ACTION_USAGE_ACCESS_SETTINGS) }) { Text("Usage access settings") }
+            Text(
+                when {
+                    accessibilityConnected -> "App blocking is connected."
+                    accessibilityEnabled -> "Enabled in Android Settings, but Grove is not connected."
+                    else -> "App blocking is off. You can still use Grove's focus timer."
+                }
+            )
+            Text("The fast blocker uses Accessibility app-switch events. The optional backup uses Usage Access and Display over other apps; both can be turned off in Android Settings.")
+            Text("Choose apps in a profile too; enabling the service alone does not select apps to block.")
+            Button({
+                if (ProtectionPreferences.accessibilityConsentAccepted(c)) {
+                    open(Settings.ACTION_ACCESSIBILITY_SETTINGS)
+                } else {
+                    showAccessibilityDisclosure = true
+                }
+            }) {
+                Text(if (accessibilityEnabled) "Check Accessibility settings" else "Set up app blocking")
+            }
+            OutlinedButton(onOpenBlocking) { Text("Choose apps to block") }
+            Button({ BlockService.instance?.test() }, enabled = accessibilityConnected) {
+                Text("Test blocking")
+            }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 Text("If Android restricts accessibility after a sideload, open Grove's App info menu and allow restricted settings, then try again.")
                 OutlinedButton({
@@ -144,12 +182,49 @@ fun YouScreen() {
             }
         }
         GCard {
-            Text("Backup blocking", style = MaterialTheme.typography.titleLarge)
-            Text("For phones where accessibility cannot be used. Needs usage access and display over other apps. " +
-                "It reacts more slowly, uses more battery and must be reopened after a restart.")
-            Text(if (FallbackService.running) "Running" else "Not running")
-            OutlinedButton({ c.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                Uri.parse("package:${c.packageName}"))) }) { Text("Display over other apps") }
+            Text("Backup app blocking", style = MaterialTheme.typography.titleLarge)
+            Text(
+                "Optional. This slower fallback checks which app is open using Usage Access and shows " +
+                    "the block screen using Display over other apps. It can use more battery and may be " +
+                    "less immediate than Accessibility blocking."
+            )
+            Text(
+                when {
+                    backupRunning -> "Backup blocker is running."
+                    backupEnabled && (!usageGranted || !overlayGranted) ->
+                        "Paused: grant the missing access below, then reopen Grove."
+                    backupEnabled -> "Enabled, but not currently running."
+                    else -> "Off. Grove will not start this service unless you enable it here."
+                }
+            )
+            Text(if (usageGranted) "Usage Access: allowed" else "Usage Access: needed for app detection")
+            if (!usageGranted) {
+                OutlinedButton({ open(Settings.ACTION_USAGE_ACCESS_SETTINGS) }) {
+                    Text("Grant Usage Access")
+                }
+            }
+            Text(if (overlayGranted) "Display over other apps: allowed" else "Display over other apps: needed for the block screen")
+            if (!overlayGranted) {
+                OutlinedButton({
+                    c.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                        Uri.parse("package:${c.packageName}")))
+                }) { Text("Allow display over other apps") }
+            }
+            if (usageGranted && overlayGranted && !backupEnabled) {
+                Button({
+                    ProtectionPreferences.setBackupBlockingEnabled(c, true)
+                    backupEnabled = true
+                    ContextCompat.startForegroundService(c, Intent(c, FallbackService::class.java))
+                }) { Text("Enable backup blocking") }
+            }
+            if (backupEnabled) {
+                OutlinedButton({
+                    ProtectionPreferences.setBackupBlockingEnabled(c, false)
+                    backupEnabled = false
+                    c.stopService(Intent(c, FallbackService::class.java))
+                    backupRunning = false
+                }) { Text("Turn off backup blocking") }
+            }
         }
         GCard {
             Text("Keep Grove running", style = MaterialTheme.typography.titleLarge)
@@ -163,4 +238,12 @@ fun YouScreen() {
             OutlinedButton({ open(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS) }) { Text("Battery settings") }
         }
     }
+    if (showAccessibilityDisclosure) AccessibilityDisclosureDialog(
+        onDismissRequest = { showAccessibilityDisclosure = false },
+        onAgree = {
+            ProtectionPreferences.acceptAccessibilityDisclosure(c)
+            showAccessibilityDisclosure = false
+            open(Settings.ACTION_ACCESSIBILITY_SETTINGS)
+        }
+    )
 }

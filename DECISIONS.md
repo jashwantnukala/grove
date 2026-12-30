@@ -2,6 +2,11 @@
 
 - Offline-first.
 - Blocking uses accessibility events with a `TYPE_ACCESSIBILITY_OVERLAY` and a UsageStats/overlay fallback. Grove does not set `isAccessibilityTool`.
+- First-run app blocking requires an in-app disclosure and affirmative consent before opening Android Accessibility settings. The focus timer remains usable without this special access. Usage Access and overlay access are explained and requested separately only for the opt-in backup blocker.
+- Notification access is requested contextually before the first session that needs it. Declining does not prevent starting or completing a session.
+- Forest illustrations are original Compose Canvas artwork; the displayed tree species, count, growth, wilted saplings, and unlock progress are derived from locally persisted session/reward data rather than decorative sample content.
+- Home-screen widgets, launcher shortcuts, and the Quick Settings tile are fast paths into Grove, not silent session starters; they use explicit MainActivity destinations and keep the usual disclosure and notification flow intact.
+- Ongoing-notification Pause/Resume actions use the same persisted session state as the app UI. Pause is unavailable for Locked sessions, Pomodoro breaks, or after the pause allowance is exhausted.
 - Hilt, Room, DataStore, Coroutines, and Flow are used. Profiles, finished sessions, session events, leaves, trees, app limits, and daily usage have Room persistence. Active-session state and synchronous service caches remain in SharedPreferences; goals/welcome use DataStore.
 - Room schema version is 2. Version 1→2 migration preserves profile rows while adding stable profile IDs/names and the session-event, app-limit, and daily-usage tables. Any future schema change needs a migration.
 - Session completion snapshots pending results before persistence. A Room transaction and unique session-event key make completion/reward writes idempotent; failed saves are surfaced for retry.

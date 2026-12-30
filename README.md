@@ -15,7 +15,7 @@ Grove brings focus sessions, app blocking, screen-time limits, and a growing dig
 
 Grove is a personal project, not a commercial product. It is designed to work offline and keep personal usage data on the phone.
 
-> **Project status:** The current code passes the [GitHub Actions test and debug build](https://github.com/jashwantnukala/grove/actions/runs/52596590288). Real-device behavior has **not** yet been validated. Grove cannot guarantee that Android or a phone manufacturer will keep its protection service running. See [STATUS.md](./STATUS.md) before relying on it.
+> **Project status:** The latest published notification/navigation build passed [GitHub Actions](https://github.com/jashwantnukala/grove/actions/runs/52596590288). This checkout also contains local, unpushed phone-integration changes that have **not** yet been built. Real-device behavior has not been validated, and Grove cannot guarantee that Android or a phone manufacturer will keep its protection service running. See [STATUS.md](./STATUS.md) before relying on it.
 
 ## Contents
 
@@ -36,10 +36,19 @@ Grove is a personal project, not a commercial product. It is designed to work of
 - **Forest:** completed focus can earn Leaves and grow trees; streaks and achievements encourage consistency without random rewards.
 - **Screen time:** daily and weekly summaries based on Android Usage Access.
 - **Notifications:** an ongoing session timer, session and Pomodoro updates, protection status alerts, and an optional daily-goal reminder.
-- **Home-screen widget:** a compact view of Grove's focus information.
+- **Phone integrations:** a focus widget, launcher shortcuts, a Quick Settings quick-start/pause tile, and pause/resume controls in the ongoing session notification.
 - **Calm interface:** Today, Forest, Stats, and You tabs, with Nunito typography and light and dark themes.
 
 There are no accounts, ads, chat, analytics, crash-reporting SDKs, or cloud sync in the app. Core features are intended to work offline.
+
+### Quick access from Android
+
+- Add the **Grove** widget from your launcher's widget picker. It shows today's goal progress and streak, reflects the current session, and opens the session setup or active session.
+- Long-press the Grove launcher icon for **Focus** and **Forest** shortcuts.
+- Add the **Grove focus** tile from Quick Settings' edit screen. When idle, one tap starts a countdown using your last-used profile and duration (25 minutes and Study by default); during an eligible session, it pauses or resumes. Locked sessions cannot be paused from the tile.
+- The ongoing session notification offers **Pause** and **Resume** when the session's selected mode allows pausing and pause time remains. Locked sessions do not show a pause action.
+
+The widget and launcher shortcuts open Grove's normal screens. The tile's direct quick-start is an explicit user action; if first-run setup or the contextual notification explanation is still needed, it opens Grove instead. It never bypasses the app's session or Locked-mode pause rules.
 
 ## Focus, forest, and rewards
 
@@ -114,11 +123,13 @@ This is a **debug build for testing**, not a release APK. CI debug signing is no
 ### Install and enable protection
 
 1. Transfer the APK to the Android phone, open it, and approve installation from that source if Android asks.
-2. Open Grove and read the accessibility disclosure.
-3. Choose **Turn on protection** and enable Grove under Android's Accessibility settings.
-4. Select apps in a blocking profile. Use **You → Test blocking** to check that the overlay appears.
-5. Grant Usage Access and **Display over other apps** only if you want the backup blocker, screen-time summaries, or daily limits.
-6. If your phone stops Grove in the background, use the manufacturer-specific battery guidance under **You**.
+2. Open Grove. You can continue straight to the focus timer; blocking is optional.
+3. To enable blocking, choose **Review and set up blocking**, read and accept Grove's in-app disclosure, then enable Grove in Android's Accessibility settings.
+4. Return to Grove and choose apps in a blocking profile. Use **You → Test blocking** to check that the overlay appears.
+5. The optional backup blocker and screen-time features need Usage Access; the backup blocker also needs **Display over other apps**. Grove explains these separate Android settings before you enable the backup.
+6. Notification access is requested when you start a session if it is not already allowed. You can start without notifications; the daily reminder is off by default.
+7. If your phone stops Grove in the background, use the manufacturer-specific battery guidance under **You**.
+8. For faster access, add the Grove home-screen widget, add the Grove focus tile in Quick Settings, or long-press Grove's launcher icon for shortcuts.
 
 Sideloading and accessibility behavior varies by Android release and manufacturer. Do not disable Play Protect globally or bypass a protection warning. If Android refuses the install, stop and verify the APK source instead.
 

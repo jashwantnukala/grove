@@ -153,6 +153,10 @@ abstract class Db : RoomDatabase() {
 
 /** The one running session. Survives app kill and reboot. */
 class SessionStore(private val c: Context) {
+    companion object {
+        private val startLock = Any()
+    }
+
     private val p = c.getSharedPreferences("active", Context.MODE_PRIVATE)
     private fun boot() = Settings.Global.getInt(c.contentResolver, Settings.Global.BOOT_COUNT, 0)
     private val checkpointIntervalMs = 10_000L
@@ -163,25 +167,45 @@ class SessionStore(private val c: Context) {
     val profile: String? get() = p.getString("profile", null)
     val subject get() = p.getString("subject", "") ?: ""
     val planned get() = p.getLong("planned", 0)
+    val hasBlockingTargets get() = p.getBoolean("hasBlockingTargets", false)
+    val pauseAllowed get() = p.getBoolean("pauseAllowed", false)
 
-    @Synchronized fun start(
+    fun start(
         profile: String,
         minutes: Int,
         subject: String,
         pomo: Boolean = false,
-        hasBlockingTargets: Boolean = false
+        hasBlockingTargets: Boolean = false,
+        pauseAllowed: Boolean = false
     ) {
-        check(!active) { "A focus session is already active." }
-        val now = SystemClock.elapsedRealtime()
-        p.edit().clear()
-            .putBoolean("pomo", pomo)
-            .putBoolean("hasBlockingTargets", hasBlockingTargets)
-            .putString("sessionKey", UUID.randomUUID().toString())
-            .putString("profile", profile).putString("subject", subject).putLong("planned", minutes * 60_000L)
-            .putLong("start", now).putLong("began", now).putLong("saved", 0).putLong("savedAt", now)
-            .putInt("boot", boot())
-            .putLong("day", Rules.day(System.currentTimeMillis(), ZoneId.systemDefault())).apply()
+        check(startIfInactive(profile, minutes, subject, pomo, hasBlockingTargets, pauseAllowed)) {
+            "A focus session is already active."
+        }
+    }
+
+    fun startIfInactive(
+        profile: String,
+        minutes: Int,
+        subject: String,
+        pomo: Boolean = false,
+        hasBlockingTargets: Boolean = false,
+        pauseAllowed: Boolean = false
+    ): Boolean {
+        synchronized(startLock) {
+            if (active) return false
+            val now = SystemClock.elapsedRealtime()
+            p.edit().clear()
+                .putBoolean("pomo", pomo)
+                .putBoolean("hasBlockingTargets", hasBlockingTargets)
+                .putBoolean("pauseAllowed", pauseAllowed)
+                .putString("sessionKey", UUID.randomUUID().toString())
+                .putString("profile", profile).putString("subject", subject).putLong("planned", minutes * 60_000L)
+                .putLong("start", now).putLong("began", now).putLong("saved", 0).putLong("savedAt", now)
+                .putInt("boot", boot())
+                .putLong("day", Rules.day(System.currentTimeMillis(), ZoneId.systemDefault())).apply()
+        }
         GroveNotifications.syncSession(c, this)
+        return true
     }
 
     fun recoverPendingFinish() {
@@ -197,8 +221,10 @@ class SessionStore(private val c: Context) {
     val pauseLeft get() = Rules.PAUSE_ALLOWANCE - p.getLong("pauseUsed", 0) -
         if (paused) SystemClock.elapsedRealtime() - p.getLong("pauseAt", 0) else 0
 
-    fun pause() {
+    @Synchronized fun pause() {
+        if (!active || !pauseAllowed || paused || !running()) return
         val f = focused()
+        if (pomodoro && Rules.pomodoro(f).onBreak) return
         if (pauseLeft > 0) {
             val now = SystemClock.elapsedRealtime()
             p.edit().putLong("before", f).putLong("saved", f).putLong("savedAt", now).putLong("pauseAt", now).apply()
@@ -206,7 +232,7 @@ class SessionStore(private val c: Context) {
         }
     }
 
-    fun resume() {
+    @Synchronized fun resume() {
         if (!paused) return
         val now = SystemClock.elapsedRealtime()
         val at = p.getLong("pauseAt", now)
