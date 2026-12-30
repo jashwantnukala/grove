@@ -4,5 +4,5 @@
     <string name="shortcut_focus_long">Start a focus session</string>
     <string name="shortcut_forest">Forest</string>
     <string name="shortcut_forest_long">Open your Grove forest</string>
-    <string name="widget_description">See today's focus progress and open your current session or next focus setup.</string>
+    <string name="widget_description">See focus progress for today and open your current session or next focus setup.</string>
 </resources>
