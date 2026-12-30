@@ -1,6 +1,6 @@
 # Status
 
-## Current local work (not pushed)
+## Current implementation (work in progress)
 
 - Added an explicit first-run Accessibility disclosure/consent flow, plus a clear option to continue using the timer without blocking. Returning from Android Settings refreshes the displayed access state.
 - Added a one-time, in-context notification explanation before the first focus session that needs notification access. Starting a session without alerts remains available.

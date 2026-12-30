@@ -15,7 +15,7 @@ Grove brings focus sessions, app blocking, screen-time limits, and a growing dig
 
 Grove is a personal project, not a commercial product. It is designed to work offline and keep personal usage data on the phone.
 
-> **Project status:** The latest published notification/navigation build passed [GitHub Actions](https://github.com/jashwantnukala/grove/actions/runs/52596590288). This checkout also contains local, unpushed phone-integration changes that have **not** yet been built. Real-device behavior has not been validated, and Grove cannot guarantee that Android or a phone manufacturer will keep its protection service running. See [STATUS.md](./STATUS.md) before relying on it.
+> **Project status:** Build, test, and device-validation status is tracked in [STATUS.md](./STATUS.md). Android and manufacturer power policies can stop background protection; Grove cannot guarantee blocking will remain active.
 
 ## Contents
 
